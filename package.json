@@ -1,0 +1,29 @@
+{
+  "name": "ai-chat-watchboard",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "android:sync": "node scripts/stage-capacitor.mjs && cap sync android",
+    "test:browser": "node browser-smoke.mjs && node native-browser-smoke.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/local-notifications": "8.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "playwright-core": "1.65.2"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.2"
+    }
+  }
+}

@@ -2,6 +2,12 @@
 <body><main>
 <header><div><p class="eyebrow">SESSION WATCHBOARD <span>LOCAL</span></p><h1>AIチャット監視盤</h1><p class="lead">確認が必要な作業から、元のチャットへ。</p></div><div class="actions"><button id="install" type="button" hidden>ホーム画面に追加</button><button id="refresh" type="button">↻ 更新</button></div></header>
 <p id="installHelp" class="small" hidden>AndroidはChromeのメニュー →「ホーム画面に追加」。iPhoneはSafariの共有 →「ホーム画面に追加」。</p>
+<section id="nativeSetup" hidden>
+<form id="serverForm"><label>PCのTailscale Serve URL<input id="serverUrl" type="url" required spellcheck="false" autocapitalize="none" placeholder="https://PC名.ネットワーク名.ts.net"></label><div class="actions"><button type="submit">接続先を保存</button></div></form>
+<p class="small">PCとAndroidを同じTailscaleアカウントで接続してください。監視盤にパスワードを入力する必要はありません。</p>
+</section>
+<div class="actions" aria-label="同期と通知"><button id="notify" type="button" aria-pressed="false" hidden>完了・停止通知：オフ</button><button id="recover" type="button" hidden>競合した変更を確認</button></div>
+<p id="syncStatus" class="small" role="status"></p>
 <p id="offline" role="status" class="warning" hidden>PCに接続できません。TailscaleとPCの起動を確認してください。直前の表示がある場合も、最新状態は取得不能です。</p>
 <section id="counts" class="counts" aria-label="状態の件数"></section>
 <section aria-label="接続状態" class="connections">
@@ -11,9 +17,9 @@
 <div class="toolbar"><div class="filters" id="providers" aria-label="AIで絞り込む"></div><label><span class="sr">チャット検索</span><input id="query" type="search" placeholder="チャット名・プロジェクトを検索"></label></div>
 <p id="feedback" role="status"></p><section id="cards" aria-label="チャット一覧"></section>
 <details id="add"><summary>＋ Webチャットのリンクを登録</summary>
-<form id="pin"><label>チャット名<input id="title" maxlength="160" required placeholder="例：個体値厳選の仕様確認"></label><label>元チャットのURL<input id="url" type="url" maxlength="2048" required placeholder="https://…"></label>
-<label>状態（手動）<select id="status"></select></label><div class="actions"><button type="submit">保存</button><button type="button" id="cancel" hidden>編集を取消</button></div></form>
+<form id="pin"><fieldset id="pinFields"><label>チャット名<input id="title" maxlength="160" required placeholder="例：個体値厳選の仕様確認"></label><label>元チャットのURL<input id="url" type="url" maxlength="2048" required placeholder="https://…"></label>
+<label>状態（手動）<select id="status"></select></label><div class="actions"><button type="submit">保存</button><button type="button" id="cancel" hidden>編集を取消</button></div></fieldset></form>
 <p class="small">Webの通常チャットはリンク登録のみ。タブを開いていてもAIが実行中とは判定しません。</p></details>
-<details id="transfer"><summary>リンクを別端末へ移す</summary><div class="actions transfer-actions"><button id="exportLinks" type="button">JSONを書き出す</button><button id="importLinks" type="button">JSONを取り込む</button><input id="linkFile" type="file" accept=".json,application/json" hidden></div><p class="small">書き出したファイルには登録済みチャットの名前とURLが含まれます。共有先に注意してください。</p><p id="transferStatus" class="small" role="status"></p></details>
-<footer>読み取り専用。AIへの指示送信やチャット本文・Cookieの収集は行いません。</footer>
+<details id="transfer"><summary>登録のJSONバックアップ</summary><div class="actions transfer-actions"><button id="exportLinks" type="button">JSONを書き出す</button><button id="importLinks" type="button">JSONを取り込む</button><input id="linkFile" type="file" accept=".json,application/json" hidden></div><p class="small">書き出したファイルには登録済みチャットの名前とURLが含まれます。共有先に注意してください。</p><textarea id="recoveryText" readonly aria-label="バックアップJSON（必要なときのみコピー）" rows="5" hidden></textarea><p id="transferStatus" class="small" role="status"></p></details>
+<footer>監視対象への書き込みはしません。AIへの指示送信やチャット本文・Cookieの収集は行いません。</footer>
 </main></body></html>

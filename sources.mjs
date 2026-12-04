@@ -1,8 +1,8 @@
 import { chatLink } from './web/shared.mjs';
 const clean=(x,max=160)=>typeof x==='string'?x.trim().slice(0,max):'';
 const time=(x)=>typeof x==='number'&&Number.isFinite(x)&&x>0?x:typeof x==='string'&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
-const localState=Object.freeze({'needs-you':'waiting',working:'running',idle:'idle',finished:'done',failed:'failed',unknown:'unknown'});
-const cloudState=Object.freeze({waiting:'waiting',needs_attention:'waiting',requires_action:'waiting',pending:'queued',queued:'queued',running:'running',in_progress:'running',processing:'running',completed:'done',succeeded:'done',done:'done',failed:'failed',error:'failed',cancelled:'failed',canceled:'failed'});
+const localState=Object.freeze({'needs-you':'waiting',working:'running',idle:'idle',finished:'done',failed:'failed',stopped:'stopped',cancelled:'stopped',canceled:'stopped',unknown:'unknown'});
+const cloudState=Object.freeze({waiting:'waiting',needs_attention:'waiting',requires_action:'waiting',pending:'queued',queued:'queued',running:'running',in_progress:'running',processing:'running',completed:'done',succeeded:'done',done:'done',failed:'failed',error:'failed',cancelled:'stopped',canceled:'stopped',stopped:'stopped'});
 const localProviders=Object.freeze({codex:'codex','claude-code':'claude-code','gemini-cli':'gemini','antigravity-cli':'antigravity','antigravity-app':'antigravity'});
 const own=(map,key)=>Object.hasOwn(map,key)?map[key]:undefined;
 export function localSnapshot(body) {

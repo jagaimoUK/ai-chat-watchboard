@@ -2,3 +2,9 @@
 @media(max-width:540px){main{padding:22px 13px}article{grid-template-columns:1fr}.actions{justify-content:flex-start}.counts{gap:6px}.tile{padding:9px 5px;text-align:center}.tile b{font-size:21px}.tile span{font-size:10px}.toolbar>label,.toolbar input{width:100%;min-width:0}form{grid-template-columns:1fr}button,input,select{min-height:44px}.filters button{min-height:36px}}
 
 .warning{background:#302725;border:1px solid #755754;border-radius:9px;padding:8px 12px;color:#ffd5cc}.transfer-actions{justify-content:flex-start;margin-top:12px}main{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right));padding-bottom:max(35px,env(safe-area-inset-bottom))}@media(max-width:540px){main{padding-top:max(22px,env(safe-area-inset-top));padding-left:max(13px,env(safe-area-inset-left));padding-right:max(13px,env(safe-area-inset-right));padding-bottom:max(22px,env(safe-area-inset-bottom))}header{align-items:flex-start}header .actions{flex:0 0 auto;max-width:128px}header button{line-height:1.25}}
+#pin{display:block}
+#pinFields{border:0;padding:0;margin:0;min-inline-size:0;display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:540px){#pinFields{grid-template-columns:minmax(0,1fr)}}
+#nativeSetup{margin:1rem 0;padding:1rem;border:1px solid #415254;border-radius:.7rem}
+#syncStatus{margin:.35rem 0 .85rem}
+#recoveryText{width:100%;resize:vertical;margin-top:.5rem}

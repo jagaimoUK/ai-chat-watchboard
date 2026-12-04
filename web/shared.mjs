@@ -1,5 +1,5 @@
 export const labels = Object.freeze({ chatgpt:'ChatGPT', codex:'Codex', antigravity:'Antigravity', gemini:'Gemini', claude:'Claude', 'claude-code':'Claude Code' });
-export const states = Object.freeze({ waiting:'確認待ち', running:'実行中', queued:'順番待ち', idle:'待機中', done:'完了', failed:'失敗', unknown:'状態不明', unavailable:'取得不能' });
+export const states = Object.freeze({ waiting:'確認待ち', running:'実行中', queued:'順番待ち', idle:'待機中', done:'完了', failed:'失敗', stopped:'停止', unknown:'状態不明', unavailable:'取得不能' });
 export function chatLink(raw) {
   if (typeof raw !== 'string' || raw.length > 2048) return null;
   let u; try { u = new URL(raw); } catch { return null; }

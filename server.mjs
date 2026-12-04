@@ -2,6 +2,9 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createSyncStore, readSyncBody } from './sync-store.mjs';
 import { pathToFileURL } from 'node:url';
 import { cloudSnapshot, localSnapshot, reader } from './sources.mjs';
 const exec=promisify(execFile);
@@ -9,6 +12,7 @@ const web=new URL('./web/',import.meta.url);
 const files=new Map([
  ['/', ['index.html','text/html']], ['/styles.css',['styles.css','text/css']],
  ['/app.mjs',['app.mjs','text/javascript']], ['/shared.mjs',['shared.mjs','text/javascript']],
+ ['/client-sync.mjs',['client-sync.mjs','text/javascript']], ['/platform.mjs',['platform.mjs','text/javascript']],
  ['/app.webmanifest',['app.webmanifest','application/manifest+json']], ['/sw.js',['sw.js','text/javascript']],
  ...[180,192,512].map(n=>['/icon-'+n+'.png',['icon-'+n+'.png','image/png']]),
 ]);
@@ -40,7 +44,7 @@ function validMobileHost(host){
 }
 function validMobileUser(user){return typeof user==='string'&&user.length<=200&&/^[^\s@,]+@[^\s@,]+$/.test(user);}
 export function createWatchboard(options={}){
- const {port=4788,lookoutPort=4777,collect=createCollectors(options),mobile=null}=options;
+ const {port=4788,lookoutPort=4777,collect=createCollectors(options),mobile=null,sync=null}=options;
  if(mobile&&(!validMobileHost(mobile.host)||!validMobileUser(mobile.user)))throw Error('Invalid mobile configuration');
  return http.createServer(async(req,res)=>{
   const host='127.0.0.1:'+(res.socket?.localPort||port);
@@ -57,8 +61,28 @@ export function createWatchboard(options={}){
   if(!allowed||(privateRequest&&((req.headers.origin&&req.headers.origin!==origin)||!['same-origin','none',undefined].includes(req.headers['sec-fetch-site'])))){
    respond(res,403,'text/plain',mobile?'許可したTailscaleアカウントで接続してください。':'Local access only');return;
   }
-  if(req.method!=='GET'){respond(res,405,'text/plain','Read-only');return;}
   try{
+   if(sync&&req.url==='/api/sync'){
+    if(req.method==='GET'){respond(res,200,'application/json',JSON.stringify(await sync.read()));return;}
+    if(req.method==='POST'){
+     // Same-origin browser POSTs require Origin. Native HTTP may omit it;
+     // that exception is mobile-only and remains subject to Serve identity.
+     const sameOrigin=req.headers.origin===origin;
+     const native=mobile&&!req.headers.origin&&!req.headers['sec-fetch-site'];
+     if(req.headers['x-watchboard-sync']!=='1'||!(sameOrigin||native)){
+      respond(res,403,'text/plain','Sync request rejected');return;
+     }
+     try{
+      const result=await sync.apply(await readSyncBody(req));
+      respond(res,200,'application/json',JSON.stringify(result));
+     }catch(e){
+      if(!e.syncStatus)throw e;
+      respond(res,e.syncStatus,'application/json',JSON.stringify({error:e.message}));
+     }
+     return;
+    }
+   }
+   if(req.method!=='GET'){respond(res,405,'text/plain','Read-only');return;}
    if(req.url==='/api/overview'){
     const [l,c]=await collect();
     respond(res,200,'application/json',JSON.stringify({local:l,cloud:c,mode:mobile?'mobile':'desktop',lookoutUrl:mobile?null:'http://127.0.0.1:'+lookoutPort+'/'}));return;
@@ -71,18 +95,19 @@ export function createWatchboard(options={}){
  });
 }
 export function getOptions(args) {
- let port=4788,lookoutPort=4777,mobilePort=4789,cloudEnabled=false,mobileHost='',mobileUser='';
+ let port=4788,lookoutPort=4777,mobilePort=4789,cloudEnabled=false,mobileHost='',mobileUser='',dataDir=null;
  for(const arg of args){
+  if(arg.startsWith('--data-dir=')&&arg.slice(11).trim()){dataDir=resolve(arg.slice(11));continue;}
   if(arg==='--codex-cloud'){cloudEnabled=true;continue;}
   if(arg.startsWith('--mobile-host=')){mobileHost=arg.slice(14).toLowerCase();if(!validMobileHost(mobileHost))throw Error('モバイルURLのホスト名には .ts.net の名前を指定してください。');continue;}
   if(arg.startsWith('--mobile-user=')){mobileUser=arg.slice(14);if(!validMobileUser(mobileUser))throw Error('Tailscaleのログイン名を指定してください。');continue;}
   const m=/^--(port|lookout-port|mobile-port)=(\d{1,5})$/.exec(arg);
-  if(!m||Number(m[2])<1024||Number(m[2])>65535)throw Error('Usage: node server.mjs [--port=4788] [--lookout-port=4777] [--codex-cloud] [--mobile-host=PC.tailnet.ts.net --mobile-user=you@example.com --mobile-port=4789]');
+  if(!m||Number(m[2])<1024||Number(m[2])>65535)throw Error('Usage: node server.mjs [--port=4788] [--lookout-port=4777] [--codex-cloud] [--data-dir=PATH] [--mobile-host=PC.tailnet.ts.net --mobile-user=you@example.com --mobile-port=4789]');
   if(m[1]==='port')port=Number(m[2]);else if(m[1]==='lookout-port')lookoutPort=Number(m[2]);else mobilePort=Number(m[2]);
  }
  if(Boolean(mobileHost)!==Boolean(mobileUser))throw Error('モバイルには --mobile-host と --mobile-user の両方が必要です。');
  if(port===lookoutPort||(mobileHost&&[port,lookoutPort].includes(mobilePort)))throw Error('Watchboard and Agent Lookout require different ports');
- return {port,lookoutPort,cloudEnabled,mobilePort,mobile:mobileHost?{host:mobileHost,user:mobileUser}:null};
+ return {port,lookoutPort,cloudEnabled,mobilePort,...(dataDir?{dataDir}:{}),mobile:mobileHost?{host:mobileHost,user:mobileUser}:null};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const servers=[];
@@ -96,7 +121,9 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  }
  try{
   const o=getOptions(process.argv.slice(2)),collect=createCollectors(o);
-  launch({...o,collect,mobile:null},o.port,'AIチャット監視盤: http://127.0.0.1:'+o.port+'/');
-  if(o.mobile)launch({...o,collect},o.mobilePort,'スマホ用（Tailscale Serve経由）: https://'+o.mobile.host+'/');
+  const base=process.platform==='win32'?(process.env.LOCALAPPDATA||homedir()):homedir();
+  const sync=createSyncStore(o.dataDir||join(base,'.ai-chat-watchboard'));
+  launch({...o,collect,sync,mobile:null},o.port,'AIチャット監視盤: http://127.0.0.1:'+o.port+'/');
+  if(o.mobile)launch({...o,collect,sync},o.mobilePort,'スマホ用（Tailscale Serve経由）: https://'+o.mobile.host+'/');
  }catch(e){console.error(e.message);process.exitCode=1;}
 }
