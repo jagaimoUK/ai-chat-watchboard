@@ -1,10 +1,10 @@
-# AIチャット監視盤 0.2
+# AIチャット監視盤
 Agent Lookoutの既存のセッション収集をそのまま利用する、日本語の追加画面です。上流のファイルを書き換えず、Agent Lookoutの横で動作します。Windowsを想定し、macOS/Linuxでも同じNodeコマンドを使えます。
- Android・iPhone向けのホーム画面への追加と接続手順は [MOBILE.md](MOBILE.md) を参照してください。
+Android APKとAndroid・iPhone向けPWAの接続は [MOBILE.md](MOBILE.md) を参照してください。
 
 ## Windowsで起動（PowerShell、Node.js 22.12以上）
 1. 別のPowerShellで `npx --yes agent-lookout` を起動。普段すでに動かしている場合は、そのままで構いません。
-2. ZIPを展開し、`server.mjs` のあるフォルダをPowerShellで開いて `node server.mjs`。
+2. [最新ソース](https://github.com/jagaimoUK/ai-chat-watchboard)を取得し、`server.mjs` のあるフォルダをPowerShellで開いて `node server.mjs`。旧版からの更新は、初回に限り今までのブラウザー・アドレス・ポート（通常は `http://127.0.0.1:4788`）で開いてください。
 3. ブラウザーで http://127.0.0.1:4788/ を開きます。Agent Lookout本体は通常 http://127.0.0.1:4777/ です。
 4. Codex Cloudも自動表示するなら、普段のCodex CLIでログイン済みの同じ環境から、監視盤を `node server.mjs --codex-cloud` で起動。最初に `codex cloud list --json --limit 20` が手元で動くことを確かめてください。ログインは監視盤の外で行います。
 5. ChatGPT・Gemini・Claude等のWebチャットは、個別URLをコピーし「Webチャットのリンクを登録」に貼ります。タイトル・状態をいつでも編集できます。
@@ -17,14 +17,21 @@ Windowsで起動したAIはWindows側のAgent Lookout、WSLで起動したAIはW
 | Codex、Claude Code、Antigravity（CLI/ローカルアプリ）、Gemini CLI | Agent LookoutのGET /api/sessions。上流が読めるセッションのみ | セッションIDをコピー、またはLookout本体で探す。ローカルに共通の公開URLはない。Jump対応は元のLookoutに従う |
 | Codex Cloud | 任意の `codex cloud list --json --limit 20`。最大20件、取得間隔は最短60秒 | CLIが返す元タスクURL |
 | ChatGPT（Work含む、個別URLがある場合）、Gemini Web、Claude Web、Claude Code Web、Antigravity Remote | リンク登録。状態は手動。Webの実行中・完了の自動判定は行わない | 個別チャットURL |
-| Android・iOSでだけ開いたチャット | 登録に使えるURLがある場合のみ（自動同期ではない） | 登録されたURL。別端末での利用にはそのサービスへのログインが必要 |
+| Android・iOSでだけ開いたチャット | 対応URLを手動登録後、その登録と手動の状態は同じPCへ自動同期 | 登録されたURL。元サービスへのログインは端末ごとに必要 |
 
 Cloudの取得失敗やLookoutの切断を「完了」に変換しません。一度取得できたカードは、取得できなくなると「取得不能」で残します。タイトルはソースが提供する表示名で、本文やトークンは取得しません。端末で実際に使っているコマンド・プロジェクトによって、Lookoutで見える範囲は異なります。PCローカルが既定です。スマホからは MOBILE.md のTailscale Serve経由で接続します（監視盤をLANやインターネットに直接公開しないでください）。
 
 ## 任意：Chrome / Edgeで登録を短縮
 拡張機能画面から開発者モードを有効にし、展開済みの `extension` フォルダを読み込みます。個別チャットを開いて拡張ボタンをクリックすると、そのタブのタイトルとURLだけを監視盤の登録フォームに入れます。保存はフォームで確認してから。別タブの一覧、本文、Cookieの読み取りや、常時ページ監視は行いません。既定の4788番ポートで使います。
 
+## 保存と自動同期
+- PCが同期の親機です。デスクトップは従来のループバック接続、スマホはTailscale ServeによるHTTPSと、設定したTailscaleアカウントの照合を使用します。アプリ独自のパスワードやCLIの認証情報は入力・保存しません。
+- 手動登録のチャット名・URL・状態はPCの `bookmarks-v1.json` に保存され、PC・APK・PWAで同期します。自動取得カードの情報は親機が配信し、各端末は最後に取得できた一覧を保持します。AIのチャット本文やCookieは同期しません。
+- 旧ブラウザーの登録は、そのブラウザーで更新版を一度開くと追加されます。先に同期された同じ登録や削除済みの登録は上書き・復活しません。旧データは端末側に残します。JSONの読み書きはバックアップ・救済用に残しています。
+- 同時に同じカードを編集した場合、先に保存された版を維持します。競合した編集は端末側に残して通知し、必要なら再編集できます。別端末で見えるまで、開いている間の次の更新を待つことがあります。
+- PCの保存先は Windows が `%LOCALAPPDATA%\.ai-chat-watchboard`、macOS/Linux が `~/.ai-chat-watchboard` です。保存先を変えるなら `--data-dir=PATH`。同じ保存先を使う親機プロセスは一つにして、バックアップは停止中にフォルダーごとコピーしてください。古いバックアップを書き戻してPC側の記録が巻き戻った場合は、端末側の一覧を上書きせず同期を止めます。復元したデータを確認するまで端末のサイトデータを消去しないでください。公開リポジトリ内を保存先に指定しないでください。
+
 ## 確認
-`node --test watchboard.test.mjs`。合成データでローカル収集、Cloud出力形式、直リンク、切断時の表示データ、HTTP画面・読み取り専用境界を検証します。実アカウント・Windowsのアダプター検出は利用者PCにて確認してください。Webリンクの登録は各ブラウザーのローカル保存で、端末間共有はしません。
+`node --test *.test.mjs`。合成データで既存ソース・リンク・PWA、2つのリスナー間の同期、認証・他オリジンの拒否、旧登録・競合・再起動などを確認します。スマホAPKのビルド・配布と実機の確認手順は [MOBILE.md](MOBILE.md) を参照してください。
 
 開発の出発点：[Agent Lookout（MIT）](https://github.com/Olanetsoft/agent-lookout/tree/7fc0fc1596cbc80e1a772f7562abe0a409d8b50b)、[Codex CLI公式リファレンス](https://learn.chatgpt.com/docs/developer-commands?surface=cli)。この追加画面はAgent LookoutのローカルAPIと組み合わせる独立した拡張で、上流の配布物は同梱しません。

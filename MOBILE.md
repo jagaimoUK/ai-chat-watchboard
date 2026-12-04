@@ -1,39 +1,49 @@
-# Android版の使い方（iPhoneと共通のPWA）
-この版はストアやAPKを使わず、ブラウザーからホーム画面に追加するアプリです。監視のデータ収集は今までどおりPCで行い、スマホは同じ画面を表示します。Android用とiPhone用に別々のアプリを作らない設計です。
+# Android APK・Android/iPhone PWA
+監視データは今までどおりPCで収集します。APKとPWAは同じ画面・同期処理を使います。APKにだけ必要な通信・外部リンク・通知はプラットフォーム層に分離しており、iPhoneは今のところSafariのPWAで使えます。
 
-## 最初の1回：WindowsとAndroidを接続
-1. [Tailscale](https://tailscale.com/download)をWindowsとAndroidに入れ、両方を同じアカウントで接続。起動済みの他のServe設定がある場合は、上書きせず確認してください。
-2. ZIPを展開し、WindowsのPowerShellで展開先の `ai-chat-watchboard-mobile` を開きます。Agent Lookoutが止まっている場合、別ウィンドウで `npx --yes agent-lookout` を起動。
-3. Windowsの管理者PowerShellで自分のPCの名前を確認します（WSLのシェルではありません）。
+## Windowsと端末を接続
+1. 最新版のソースをPCへ取得し、[Tailscale](https://tailscale.com/download)をWindowsとスマホに入れて、両方を同じアカウントで接続します。
+2. WindowsのPowerShellで次を実行してPC名と既存のServe設定を確認します。別のServeが動いている場合は上書きしないでください。
 
    ```powershell
    (tailscale status --json | ConvertFrom-Json).Self.DNSName.TrimEnd('.')
    tailscale serve status
    ```
 
-4. 通常のPowerShellで、次の例にあるPC名とメールアドレスを**自分のTailscaleの表示に置き換え**て、監視盤を起動します。Codex Cloudも表示したければ最後に `--codex-cloud` を追加します。
+3. PCでAgent Lookoutを起動しておきます（例：別ウィンドウで `npx --yes agent-lookout`）。監視盤フォルダーから次を実行します。ホスト名・メールアドレスはご自身の表示に置き換えます。Codex Cloudも表示するなら `--codex-cloud` を追加します。
 
    ```powershell
    node server.mjs --mobile-host=pc.example-tail.ts.net --mobile-user=you@example.com
    ```
 
-5. 管理者PowerShellで次を実行。HTTPSの有効化が必要と表示された場合はTailscaleの案内に従ってください。
+4. Windowsの管理者PowerShellで `tailscale serve 4789`。TailscaleがHTTPSを有効にするよう案内した場合はその手順に従います。スマホのTailscaleをオンにして、Serveが示すHTTPSの `.ts.net` URLを使います。
 
-   ```powershell
-   tailscale serve 4789
-   ```
+**Funnelやポート開放は不要です。** 標準PC用の4788番ではなく、Tailscaleユーザーを照合するスマホ専用4789番だけをServeします。PCのローカルブラウザーは従来どおり `http://127.0.0.1:4788/` です。
 
-6. Serveに表示された `https://…ts.net` をAndroidのChromeで開きます。右上メニューから **ホーム画面に追加**（表示によっては **インストール**）。監視盤の「ホーム画面に追加」ボタンでも案内を開けます。
+## Android APKの場合
+1. [GitHub Releases](https://github.com/jagaimoUK/ai-chat-watchboard/releases)で署名付きリリースのAPKをダウンロードします。署名済みのリリースがない間は下のPWAを使ってください。CIの未署名成果物はインストール用ではありません。
+2. Androidでインストールし、監視盤の設定に上記の `https://…ts.net` を入力します。Tailscaleにログイン済みなら監視盤に別のパスワードは不要です。
+3. 更新は同じ配布元の署名済みAPKを上書きインストールします。端末のデータを維持するには旧版を先にアンインストールしないでください。
 
-確認：Androidのホーム画面から開き、PCと同じ自動取得のチャット一覧を表示し、Webチャットの「チャットを開く」で元ページへ戻れれば成功です。PC版は従来どおり `http://127.0.0.1:4788/`。Serveを止めるには手順5のPowerShellでCtrl+C。
+## PWAの場合
+- Android：ChromeでServeのURLを開き、メニューから **ホーム画面に追加** または **インストール**。
+- iPhone：Safariで同じURLを開き、共有 → **ホーム画面に追加**。表示される場合は「Webアプリとして開く」をオンにします。
+- PC・スマホで旧版にすでに登録していた場合、**それぞれ以前と同じブラウザー／同じURL**で更新版を一度開くと旧登録が同期に入ります。すでに親機にある登録や削除済み登録を上書きしません。APKだけを開いても旧ブラウザーの保管領域は読み取れません。
 
-## iPhoneを追加するとき
-同じTailscaleアカウントで接続し、同じURLをSafariで開き、共有 → **ホーム画面に追加**。表示される場合は「Webアプリとして開く」を有効にします。iPhone用に別ビルドする必要はありません。Apple端末での実機確認は今後の確認項目です。
+## オフラインと通知
+- オフラインでは最後に同期した一覧が端末に残ります。表示内容は最新ではありません。PC・Tailscale・Serveが動いていれば、再接続時に更新します。初回はオンライン接続が必要です。
+- 通知を有効にすると、追跡できる自動取得タスクの明示された完了・停止・失敗を検知します。未検出・取得エラー・単なる待機は完了／停止とみなしません。手動登録したWebチャットの終了は自動判定できません。
+- **アプリを開いて更新できるときの通知**です。Androidがアプリを止めている間や常時バックグラウンドでの即時プッシュは対応範囲外です。元チャットを開く先のサービスは端末側で別途ログインしてください。
+- キャッシュにはチャット名・URLが含まれます。共有端末では使わないことを推奨します。利用をやめる場合は該当ブラウザーのサイトデータ、またはAndroidのアプリデータを消去できます（未同期の編集も消えます）。
 
-## 安全性・使える範囲
-- PC・ローカル収集・Tailscale接続・Serveを起動中だけ、最新の状況を確認できます。画面を閉じている間のバックグラウンド監視通知はこの版にはありません。オフライン時は画面だけ開けます。
-- PC側はループバックのみ。スマホ用ポート4789はTailscale Serveから渡された指定ユーザーのIDを確認し、それ以外は拒否します。**Funnel、ポート開放、共有Tailnetへの公開は使わないでください。** 標準PC版のポート4788ではなく、スマホ専用4789をServeしてください。
-- Webチャットの手動登録はブラウザーごとの保存です。PCで登録済みなら「リンクを別端末へ移す」でJSONを書き出し、スマホで取り込みます。自動同期ではありません。
-- Windowsのターミナルなどに直接移動できないローカル作業にはセッションIDを表示します。ChatGPT等のWebリンクやCodex Cloudは元ページを開けます。元サービスへのログインは別途必要です。
+## 署名鍵とGitHub Releases
+正式APKの配布には、初回だけ所有者の固定署名鍵をGitHub Actions Secretsへ登録します。[署名・ビルド・配布手順](docs/android-release.md)を参照してください。鍵・パスワードはリポジトリにもチャットにも貼らないでください。
 
-参照：[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) ・ [PWAのインストール（MDN）](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
+## 最初の実機チェック
+1. 以前と同じPCブラウザーから旧登録が表示され、APKにも同期されるか。
+2. APKで合成のテスト用リンクを登録し、PCでタイトル・状態を変更。両方向で更新されるか。
+3. Tailscaleを切って再起動しても直前の一覧を読めるか。再接続で更新されるか。
+4. 許可したアカウント以外で接続すると拒否されるか。PC側のソース切断で完了通知が出ないか。
+5. Android実機で通知権限を与え、取得できるタスクの完了または停止を確認。次の同一署名APKで上書き更新後もデータが残るか。
+
+参照：[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) ・ [Capacitor Android](https://capacitorjs.com/docs/android)

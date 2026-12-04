@@ -1,0 +1,17 @@
+{
+  "appId": "io.github.jagaimouk.aichatwatchboard",
+  "appName": "AIチャット監視盤",
+  "webDir": "dist-capacitor",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": {"enabled": false},
+    "LocalNotifications": {"smallIcon": "ic_stat_watchboard"}
+  }
+}
