@@ -36,9 +36,11 @@ jobs:
       - name: Compile Android release variant without a signing key
         if: ${{ !cancelled() && steps.android_sdk.outcome == 'success' }}
         shell: bash
+        env:
+          WATCHBOARD_MAVEN_CENTRAL_MIRROR: google
         run: |
           npm run android:sync
           echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
           cd android
-          bash gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          bash gradlew --no-daemon --init-script ci-maven.init.gradle :app:testReleaseUnitTest :app:assembleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk

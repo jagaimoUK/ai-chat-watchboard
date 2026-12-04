@@ -50,11 +50,13 @@ jobs:
         run: bash scripts/setup-android-sdk.sh
       - name: Build unsigned package from tested source
         shell: bash
+        env:
+          WATCHBOARD_MAVEN_CENTRAL_MIRROR: google
         run: |
           npm run android:sync
           echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
           cd android
-          bash gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          bash gradlew --no-daemon --init-script ci-maven.init.gradle :app:testReleaseUnitTest :app:assembleRelease
       - name: Sign with the existing release key and verify its certificate
         shell: bash
         env:

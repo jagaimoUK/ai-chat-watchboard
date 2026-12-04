@@ -1,0 +1,20 @@
+// CI may choose the byte-equivalent Google-hosted copy of Maven Central when
+// the canonical Maven Central endpoint limits the shared runner. Build inputs
+// and Google Android Maven stay unchanged; arbitrary mirror URLs are not allowed.
+// https://storage-download.googleapis.com/maven-central/index.html
+def choice = System.getenv('WATCHBOARD_MAVEN_CENTRAL_MIRROR')
+if (choice != null && choice != 'canonical') {
+    if (choice != 'google') throw new GradleException('Unknown Maven Central mirror')
+    def central = 'https://repo.maven.apache.org/maven2'
+    def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    gradle.beforeProject { project ->
+        [project.buildscript.repositories, project.repositories].each { repositories ->
+            repositories.whenObjectAdded { repository ->
+                if (repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+                    repository.url?.toString()?.replaceFirst('/$', '') == central) {
+                    repository.setUrl(mirror)
+                }
+            }
+        }
+    }
+}

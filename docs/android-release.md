@@ -6,23 +6,28 @@
 
 既存の正式配布鍵があればそれを使用してください。ない場合は、信頼できる手元PCでのみ、たとえば下記で生成します。リポジトリの外へ保存し、暗号化したバックアップを別の安全な場所に保管してください。鍵やパスワードをチャット・Issue・Artifactsへ送らないでください。
 
-```sh
-keytool -genkeypair -storetype PKCS12 -keystore /safe/path/watchboard-release.p12 \
-  -alias watchboard -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=AI Chat Watchboard Release'
-keytool -list -v -keystore /safe/path/watchboard-release.p12 -alias watchboard
+WindowsのPowerShellで、リポジトリ外に鍵を作成する例です。既存鍵がある場合は作り直さず使ってください。パスワードは `keytool` の入力欄で設定します。
+
+```powershell
+$dir = Join-Path $env:USERPROFILE 'WatchboardSigning'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$key = Join-Path $dir 'watchboard-release.p12'
+if (Test-Path -LiteralPath $key) { throw '署名鍵がすでにあります。上書きしません。' }
+keytool -genkeypair -storetype PKCS12 -keystore $key -alias watchboard -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=AI Chat Watchboard Release'
+keytool -list -v -keystore $key -alias watchboard
 ```
 
 GitHubの対象リポジトリ → Settings → Secrets and variables → Actions → **Repository secrets**に次の5点を保存します。
 
 | 名前 | 値 |
 | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | PKCS#12ファイルのBase64。PowerShellなら `[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\watchboard-release.p12'))` の結果 |
+| `ANDROID_KEYSTORE_BASE64` | PKCS#12ファイルのBase64。PowerShellなら `[Convert]::ToBase64String([IO.File]::ReadAllBytes($key))` の結果 |
 | `ANDROID_KEYSTORE_PASSWORD` | キーストアのパスワード |
 | `ANDROID_KEY_ALIAS` | 上記例では `watchboard` |
 | `ANDROID_KEY_PASSWORD` | 鍵のパスワード。keytoolで作ったPKCS#12では通常キーストアと同じ |
 | `ANDROID_SIGNER_SHA256` | `keytool -list -v` の証明書の SHA256。コロンと空白を除いた64桁 |
 
-Base64は暗号化ではありません。中身をGitHub ActionsのSecret欄以外へ貼らないでください。鍵を紛失しても同じIDで異なる鍵のAPKを上書きインストールすることはできません。GitHub上の設定後も手元の安全なバックアップが必要です。
+Base64は暗号化ではありません。中身をGitHub ActionsのSecret欄以外へ貼らないでください。GitHub CLIを使う場合は、PowerShellで表示せず直接送信できます： `[Convert]::ToBase64String([IO.File]::ReadAllBytes($key)) | gh secret set ANDROID_KEYSTORE_BASE64 --repo jagaimoUK/ai-chat-watchboard`。鍵を紛失しても同じIDで異なる鍵のAPKを上書きインストールすることはできません。GitHub上の設定後も手元の安全なバックアップが必要です。
 
 ## 配布手順
 
