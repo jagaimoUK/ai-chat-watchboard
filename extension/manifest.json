@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"AIチャット監視盤に登録","version":"0.1.0","description":"クリックしたタブのタイトルとURLだけをローカルの監視盤に渡します。","permissions":["activeTab"],"action":{"default_title":"監視盤に登録","default_popup":"popup.html"}}

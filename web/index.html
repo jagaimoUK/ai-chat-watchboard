@@ -1,0 +1,19 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101517"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/app.webmanifest"><title>AIチャット監視盤</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/app.mjs"></script></head>
+<body><main>
+<header><div><p class="eyebrow">SESSION WATCHBOARD <span>LOCAL</span></p><h1>AIチャット監視盤</h1><p class="lead">確認が必要な作業から、元のチャットへ。</p></div><div class="actions"><button id="install" type="button" hidden>ホーム画面に追加</button><button id="refresh" type="button">↻ 更新</button></div></header>
+<p id="installHelp" class="small" hidden>AndroidはChromeのメニュー →「ホーム画面に追加」。iPhoneはSafariの共有 →「ホーム画面に追加」。</p>
+<p id="offline" role="status" class="warning" hidden>PCに接続できません。TailscaleとPCの起動を確認してください。直前の表示がある場合も、最新状態は取得不能です。</p>
+<section id="counts" class="counts" aria-label="状態の件数"></section>
+<section aria-label="接続状態" class="connections">
+<div><strong>Agent Lookout</strong> <span id="local">確認中</span><small id="details"></small></div>
+<div><strong>Codex Cloud</strong> <span id="cloud">確認中</span></div>
+</section>
+<div class="toolbar"><div class="filters" id="providers" aria-label="AIで絞り込む"></div><label><span class="sr">チャット検索</span><input id="query" type="search" placeholder="チャット名・プロジェクトを検索"></label></div>
+<p id="feedback" role="status"></p><section id="cards" aria-label="チャット一覧"></section>
+<details id="add"><summary>＋ Webチャットのリンクを登録</summary>
+<form id="pin"><label>チャット名<input id="title" maxlength="160" required placeholder="例：個体値厳選の仕様確認"></label><label>元チャットのURL<input id="url" type="url" maxlength="2048" required placeholder="https://…"></label>
+<label>状態（手動）<select id="status"></select></label><div class="actions"><button type="submit">保存</button><button type="button" id="cancel" hidden>編集を取消</button></div></form>
+<p class="small">Webの通常チャットはリンク登録のみ。タブを開いていてもAIが実行中とは判定しません。</p></details>
+<details id="transfer"><summary>リンクを別端末へ移す</summary><div class="actions transfer-actions"><button id="exportLinks" type="button">JSONを書き出す</button><button id="importLinks" type="button">JSONを取り込む</button><input id="linkFile" type="file" accept=".json,application/json" hidden></div><p class="small">書き出したファイルには登録済みチャットの名前とURLが含まれます。共有先に注意してください。</p><p id="transferStatus" class="small" role="status"></p></details>
+<footer>読み取り専用。AIへの指示送信やチャット本文・Cookieの収集は行いません。</footer>
+</main></body></html>

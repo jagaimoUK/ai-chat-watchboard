@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "AIチャット監視盤",
+  "short_name": "AI監視盤",
+  "lang": "ja",
+  "description": "複数のAIの作業状況と元チャットを一画面で確認",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101517",
+  "theme_color": "#101517",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
