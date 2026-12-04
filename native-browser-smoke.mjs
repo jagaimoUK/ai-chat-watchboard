@@ -1,14 +1,14 @@
 // Run alongside browser-smoke.mjs with playwright-core and Chromium installed.
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {chromium} from 'playwright-core';
+import {launchBrowser} from './browser-launch.mjs';
 import {createWatchboard} from './server.mjs';
 
 const server=createWatchboard();
 server.listen(0,'127.0.0.1');await once(server,'listening');
 let browser;
 try{
- browser=await chromium.launch(process.env.WATCHBOARD_CHROME?{executablePath:process.env.WATCHBOARD_CHROME}:{});
+ browser=await launchBrowser();
  const context=await browser.newContext({viewport:{width:390,height:844}});
  await context.addInitScript(()=>{
   const allowed='https://pc.fixture.ts.net';

@@ -1,18 +1,13 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
-import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
-import {chromium} from 'playwright-core';
+import {launchBrowser} from './browser-launch.mjs';
 import {createWatchboard} from './server.mjs';
 import {createSyncStore} from './sync-store.mjs';
 
 const dir=await mkdtemp(join(tmpdir(),'watchboard-browser-'));
-const shellCmd=process.platform==='win32'?'where':'which';
-const executablePath=process.env.WATCHBOARD_CHROME||(!process.env.PLAYWRIGHT_BROWSERS_PATH&&
- ['google-chrome','google-chrome-stable','chromium','chromium-browser'].map(name=>spawnSync(shellCmd,[name],{encoding:'utf8'}))
- .find(p=>p.status===0)?.stdout.trim().split(/\r?\n/)[0]);
 const session={provider:'codex',scope:'local',id:'local:generated-test',source:'codex',
  title:'合成タスク',status:'running',sessionId:'generated-test',url:null,updatedAt:Date.now()};
 const collect=async()=>[{state:'ok',rows:[session],sources:{},seenAt:Date.now()},{state:'off',rows:[],sources:{}}];
@@ -21,7 +16,7 @@ server.listen(0,'127.0.0.1');await once(server,'listening');
 const url='http://127.0.0.1:'+server.address().port+'/';
 let browser;
 try {
- browser=await chromium.launch({...(executablePath?{executablePath}:{})});
+ browser=await launchBrowser();
  const context1=await browser.newContext({viewport:{width:390,height:844}});
  const context2=await browser.newContext({viewport:{width:390,height:844}});
  await context1.addInitScript(()=>{
@@ -49,6 +44,10 @@ try {
  await phoneView.locator('#status').selectOption('running');
  await phoneView.locator('#pin button[type=submit]').click();
  await visible(phoneView,'端末2から新規追加');
+ await phoneView.waitForFunction(async()=>{
+  const data=await (await fetch('/api/sync')).json();
+  return data.entries.some(e=>e.card?.title==='端末2から新規追加');
+ },{},{timeout:16000});
  await pc.locator('#refresh').click();
  await visible(pc,'端末2から新規追加');
  assert.ok(await pc.evaluate(()=>localStorage.getItem('watchboard-pins-v1')));

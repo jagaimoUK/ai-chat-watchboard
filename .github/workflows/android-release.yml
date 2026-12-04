@@ -85,7 +85,7 @@ jobs:
         with:
           name: verified-android-package
           path: publish
-      - name: Publish an immutable version with the verified APK
+      - name: Publish a fresh version with the verified APK
         shell: bash
         working-directory: publish
         env:
