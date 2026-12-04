@@ -29,11 +29,14 @@ jobs:
         id: dependencies
       - run: npm test
       - run: npm run test:browser
-      - name: Compile Android release variant without a signing key
+      - name: Locate or set up the Android SDK
+        id: android_sdk
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: bash scripts/setup-android-sdk.sh
+      - name: Compile Android release variant without a signing key
+        if: ${{ !cancelled() && steps.android_sdk.outcome == 'success' }}
         shell: bash
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
           npm run android:sync
           echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
           cd android
