@@ -1,5 +1,7 @@
 import http from 'node:http';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {cloudConfig} from '../web/cloud-config-util.mjs';
 import {readSyncBody,emptySyncState,validateSyncState,syncSnapshot,applySyncOperations} from '../sync-store.mjs';
 const maxStateBytes=800*1024;
 const tooLarge=()=>Object.assign(Error('Cloud bookmark storage limit reached'),{syncStatus:409});
@@ -33,12 +35,29 @@ function send(res,status,data){
  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
  res.end(JSON.stringify(data));
 }
-export function createCloudApi({verifyToken,allowedUids,storeFor}){
+const assets=new Map([['/','cloud.html'],['/cloud.html','cloud.html'],...['cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','client-sync.mjs','shared.mjs','styles.css'].map(x=>['/'+x,x])]);
+const pageHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"};
+export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null}){
+ const config=publicConfig?cloudConfig(publicConfig):null;
+ if(publicConfig&&!config)throw Error('Invalid cloud public configuration');
  const allowed=new Set(allowedUids??[]);
  if(!allowed.size||[...allowed].some(uid=>typeof uid!=='string'||!uid||uid.length>128))throw Error('Explicit allowed Firebase UIDs required');
  return http.createServer(async(req,res)=>{
   // No cross-origin browser API and no cookie authentication. Native HTTPS uses bearer tokens.
-  if(req.headers.origin||req.headers.cookie){send(res,403,{error:'Unsupported request origin'});return;}
+  if(req.headers.origin&&req.headers.origin!==config?.origin){send(res,403,{error:'Unsupported request origin'});return;}
+  if(config&&req.method==='GET'){
+   if(req.url==='/cloud-config.mjs'){
+    res.writeHead(200,{...pageHeaders,'Content-Type':'text/javascript; charset=utf-8'});res.end('export default '+JSON.stringify(config)+';');return;
+   }
+   const asset=assets.get(req.url);
+   if(asset){
+    try{const bytes=await readFile(new URL('../web/'+asset,import.meta.url));
+     const type=asset.endsWith('.html')?'text/html':asset.endsWith('.css')?'text/css':'text/javascript';
+     res.writeHead(200,{...pageHeaders,'Content-Type':type+'; charset=utf-8'});res.end(bytes);}
+    catch{send(res,500,{error:'Page unavailable'});}return;
+   }
+  }
+  if(req.headers.cookie){send(res,403,{error:'Unsupported authentication'});return;}
   if(req.url==='/api/health'&&req.method==='GET'){send(res,200,{ok:true});return;}
   if(req.url!=='/api/sync'){send(res,404,{error:'Not found'});return;}
   if(!['GET','POST'].includes(req.method)){send(res,405,{error:'Method not allowed'});return;}
