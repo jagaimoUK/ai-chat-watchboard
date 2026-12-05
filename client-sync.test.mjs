@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createSyncStore} from './sync-store.mjs';
 import {webCard} from './web/shared.mjs';
-import {authDenied,legacyCards,legacyKey,nativeOrigin,statusEvents,watchStore} from './web/client-sync.mjs';
+import {authDenied,legacyCards,legacyKey,nativeOrigin,statusEvents,watchStore,standaloneStore} from './web/client-sync.mjs';
 
 const origin='https://pc.user-network.ts.net';
 const card=(title='α',id='chat-1',status='running')=>webCard({title,url:'https://chatgpt.com/c/'+id,status},1);
@@ -110,4 +110,24 @@ test('replaced or rolled-back PC store never erases a newer local state or sends
  }),e=>e.code==='SERVER_ROLLBACK');
  assert.equal(requests,1);assert.equal(a.pending(),1);
  assert.deepEqual(a.cards(),[newer]);
+});
+
+test('standalone bookmarks persist without remote requests; connected data stays separate',async()=>{
+ const s=new Storage(),a=standaloneStore({storage:s});
+ await a.enqueue([{kind:'upsert',card:card()}]);
+ assert.deepEqual(standaloneStore({storage:s}).cards(),[card()]);
+ const b=watchStore({storage:s,origin});
+ assert.deepEqual(b.cards(),[]);
+ const v=a.versionFor(card().id);
+ await a.enqueue([{kind:'upsert',card:card('Edited'),baseVersion:v}]);
+ await assert.rejects(a.enqueue([{kind:'delete',id:card().id,baseVersion:v}]));
+ const reopened=standaloneStore({storage:s});
+ assert.equal(reopened.cards()[0].title,'Edited');
+ const write=s.setItem;s.setItem=()=>{throw Error('quota');};
+ await assert.rejects(reopened.enqueue([{kind:'delete',id:card().id}]));
+ assert.equal(reopened.cards().length,1);
+ s.setItem=write;
+ await reopened.enqueue([{kind:'delete',id:card().id}]);
+ assert.deepEqual(standaloneStore({storage:s}).cards(),[]);
+ assert.equal(reopened.pending(),0);
 });
