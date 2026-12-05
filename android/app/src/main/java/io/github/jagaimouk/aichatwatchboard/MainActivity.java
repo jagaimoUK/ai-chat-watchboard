@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(LocalNavigation.class);
+        registerPlugin(AndroidIncomingShare.class);
         super.onCreate(state);
     }
 }

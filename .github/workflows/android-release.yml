@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact version already committed to main (example: 0.3.0)'
+        description: 'Exact version already committed to main (example: 0.4.0)'
         required: true
         type: string
 
@@ -52,6 +52,8 @@ jobs:
         shell: bash
         env:
           WATCHBOARD_MAVEN_CENTRAL_MIRROR: google
+          WATCHBOARD_CLOUD_ORIGIN: ${{ vars.WATCHBOARD_CLOUD_ORIGIN }}
+          WATCHBOARD_FIREBASE_WEB_API_KEY: ${{ vars.WATCHBOARD_FIREBASE_WEB_API_KEY }}
         run: |
           npm run android:sync
           echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
@@ -70,6 +72,16 @@ jobs:
           bash scripts/sign-android.sh android/app/build/outputs/apk/release/app-release-unsigned.apk "publish/ai-chat-watchboard-${VERSION}.apk"
           cd publish
           sha256sum "ai-chat-watchboard-${VERSION}.apk" > SHA256SUMS.txt
+      - name: Compare the signer and app ID to the existing public APK
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          baseline="$RUNNER_TEMP/ai-chat-watchboard-0.3.0.apk"
+          curl --proto '=https' --proto-redir '=https' --retry 2 --max-time 90 -fsSL \
+            'https://github.com/jagaimoUK/ai-chat-watchboard/releases/download/v0.3.0/ai-chat-watchboard-0.3.0.apk' -o "$baseline"
+          printf '%s  %s\n' '4eca853f3774310062caf1b429aead959ecd4b7b0c1984e672dc3af21897b484' "$baseline" | sha256sum -c
+          bash scripts/check-android-upgrade.sh "$baseline" "publish/ai-chat-watchboard-${VERSION}.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verified-android-package

@@ -1,0 +1,15 @@
+import {initializeApp,applicationDefault} from 'firebase-admin/app';
+import {getAuth} from 'firebase-admin/auth';
+import {getFirestore} from 'firebase-admin/firestore';
+import {createCloudApi,createCloudStore} from './api.mjs';
+const projectId=process.env.WATCHBOARD_FIREBASE_PROJECT;
+const allowedUids=(process.env.WATCHBOARD_ALLOWED_UIDS??'').split(',').map(x=>x.trim()).filter(Boolean);
+if(!projectId||!allowedUids.length)throw Error('Cloud project and allowed UIDs must be configured');
+if(process.env.FIREBASE_AUTH_EMULATOR_HOST||process.env.FIRESTORE_EMULATOR_HOST)throw Error('Emulators are not allowed in this production entrypoint');
+const app=initializeApp({projectId,credential:applicationDefault()});
+const auth=getAuth(app),db=getFirestore(app);
+const publicConfig={origin:process.env.WATCHBOARD_CLOUD_ORIGIN,apiKey:process.env.WATCHBOARD_FIREBASE_WEB_API_KEY};
+const server=createCloudApi({publicConfig,migrationOrigin:process.env.WATCHBOARD_MIGRATION_ORIGIN||null,allowedUids,verifyToken:token=>auth.verifyIdToken(token,true),storeFor:uid=>createCloudStore(db,uid)});
+const port=Number(process.env.PORT??8080);
+if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid PORT');
+server.listen(port,'0.0.0.0',()=>console.log('Watchboard cloud sync API ready'));

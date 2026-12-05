@@ -2,7 +2,9 @@
 <body><main>
 <header><div><p class="eyebrow">SESSION WATCHBOARD <span>LOCAL</span></p><h1>AIチャット監視盤</h1><p class="lead">確認が必要な作業から、元のチャットへ。</p></div><div class="actions"><button id="install" type="button" hidden>ホーム画面に追加</button><button id="refresh" type="button">↻ 更新</button></div></header>
 <p id="installHelp" class="small" hidden>AndroidはChromeのメニュー →「ホーム画面に追加」。iPhoneはSafariの共有 →「ホーム画面に追加」。</p>
+<p id="cloudEntry" hidden><a href="/cloud.html">クラウドで利用する・既存登録を移行</a></p>
 <section id="nativeSetup" hidden>
+<div class="actions"><button id="standaloneMode" type="button">このスマホだけで使う</button></div><p class="small">接続先がなくても登録・編集できます。端末単独の登録とPC側の登録は別に保管します。</p>
 <form id="serverForm"><label>PCのTailscale Serve URL<input id="serverUrl" type="url" required spellcheck="false" autocapitalize="none" placeholder="https://PC名.ネットワーク名.ts.net"></label><div class="actions"><button type="submit">接続先を保存</button></div></form>
 <p class="small">PCとAndroidを同じTailscaleアカウントで接続してください。監視盤にパスワードを入力する必要はありません。</p>
 </section>

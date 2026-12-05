@@ -71,6 +71,41 @@ function validatePersisted(x){
     !['applied','unchanged','conflict'].includes(r?.status)||!versionOk(r?.version))throw Error('Invalid watchboard receipt');
  return x;
 }
+export const emptySyncState=newState;
+export const validateSyncState=validatePersisted;
+export const syncSnapshot=snapshot;
+// Pure transition shared by disk and transactional cloud adapters.
+export function applySyncOperations(state,input){
+ const ops=checkOps(input);
+ const entries=new Map(state.entries.map(e=>[e.id,e]));
+ const receipts=new Map(state.receipts.map(r=>[r.opId,r]));
+ let revision=state.revision, changed=false;
+ let active=state.entries.filter(e=>e.card!==null).length;
+ const results=[];
+ for(const op of ops){
+  if(receipts.has(op.opId)){results.push(receipts.get(op.opId));continue;}
+  const old=entries.get(op.id);
+  let status='unchanged', version=old?.version??0;
+  if(op.kind==='migrate'&&old) {
+   // Preserve the server's existing record (including a tombstone).
+  } else if(op.kind!=='migrate'&&version!==op.baseVersion) {
+   status='conflict';
+  } else if(op.kind==='delete'&&!old?.card) {
+   // Deleting an absent or already deleted row is a no-op.
+  } else {
+   if((!old&&entries.size>=MAX_ENTRIES)||(!old?.card&&op.card&&active>=MAX_ACTIVE))
+    throw publicError(409,'Bookmark storage limit reached');
+   active+=Number(op.card!==null)-Number(Boolean(old?.card));
+   version=++revision;status='applied';
+   entries.set(op.id,{id:op.id,version,card:op.card});
+  }
+  const result={opId:op.opId,status,version};
+  receipts.set(op.opId,result);results.push(result);changed=true;
+ }
+
+ const next=changed?{format:1,revision,entries:[...entries.values()],receipts:[...receipts.values()].slice(-MAX_RECEIPTS)}:state;
+ return {next,response:{...snapshot(next),results}};
+}
 export function createSyncStore(dir) {
  const file=join(dir,'bookmarks-v1.json');
  let current,tail=Promise.resolve();
@@ -100,38 +135,10 @@ export function createSyncStore(dir) {
  return {
   read:()=>serialized(async()=>snapshot(await load())),
   apply:input=>serialized(async()=>{
-   const ops=checkOps(input);
    const state=await load();
-   const entries=new Map(state.entries.map(e=>[e.id,e]));
-   const receipts=new Map(state.receipts.map(r=>[r.opId,r]));
-   let revision=state.revision, changed=false;
-   let active=state.entries.filter(e=>e.card!==null).length;
-   const results=[];
-   for(const op of ops){
-    if(receipts.has(op.opId)){results.push(receipts.get(op.opId));continue;}
-    const old=entries.get(op.id);
-    let status='unchanged', version=old?.version??0;
-    if(op.kind==='migrate'&&old) {
-     // Preserve the server's existing record (including a tombstone).
-    } else if(op.kind!=='migrate'&&version!==op.baseVersion) {
-     status='conflict';
-    } else if(op.kind==='delete'&&!old?.card) {
-     // Deleting an absent or already deleted row is a no-op.
-    } else {
-     if((!old&&entries.size>=MAX_ENTRIES)||(!old?.card&&op.card&&active>=MAX_ACTIVE))
-      throw publicError(409,'Bookmark storage limit reached');
-     active+=Number(op.card!==null)-Number(Boolean(old?.card));
-     version=++revision;status='applied';
-     entries.set(op.id,{id:op.id,version,card:op.card});
-    }
-    const result={opId:op.opId,status,version};
-    receipts.set(op.opId,result);results.push(result);changed=true;
-   }
-   if(changed){
-    const next={format:1,revision,entries:[...entries.values()],receipts:[...receipts.values()].slice(-MAX_RECEIPTS)};
-    await persist(next);current=next;
-   }
-   return {...snapshot(current),results};
+   const {next,response}=applySyncOperations(state,input);
+   if(next!==state){await persist(next);current=next;}
+   return response;
   })
  };
 }

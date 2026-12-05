@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup": "watchboardSyncV1", "fieldPath": "stateJson", "indexes": []}
+  ]
+}
