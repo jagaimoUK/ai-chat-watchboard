@@ -18,3 +18,6 @@ PC/Tailscale用の同期と別のAPI。Android単独・PC単独を廃止しな�
 
 ## 次の段階
 PC・Androidで認証したユーザーごとにキャッシュと同期キューを分離し、ログアウト時の画面・メモリ消去、端末単独/PC同期データからの明示的な競合保護付き移行を実装する。認証トークンを localStorage やログへ保存しない。同期間隔は起動時・変更時・再接続時を優先し、必要なら緩やかな更新とする。
+
+## 第3段階のクライアント（未配備）
+PCは専用Cloud RunのHTTPS URLから、AndroidはAPK内の「クラウドで利用する」から専用Firebaseアカウントでログイン。既存PC/Tailscaleとは別画面。WATCHBOARD_CLOUD_ORIGIN（正規run.app origin）とWATCHBOARD_FIREBASE_WEB_API_KEY（公開設定値）をCloud Run環境変数とAPKステージングに同一値で設定。未設定APKはクラウド利用不可。リリースワークフローへの設定注入は未実装。認証先は固定Google Firebase REST、トークン送信先は固定配備先。トークンはメモリのみ、期限切れや再起動で再ログイン。アカウント別キャッシュはログアウト後も残るため共有端末には不向き。ログイン中の通信断は閲覧可能だがオフライン再起動後閲覧は未対応。自動移行・PC自動取得の転送、PWAインストール、トークン更新、実Firebase・Android実機は残課題。管理者が専用ユーザーを準備する。Google OAuth/登録画面は未実装。
