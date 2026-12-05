@@ -2,7 +2,7 @@
 <header><div><p class="eyebrow">SESSION WATCHBOARD CLOUD</p><h1>クラウド同期</h1><p>PCの起動不要。同じアカウントで手動登録を同期します。</p></div></header>
 <p id="notice" role="status">設定を確認中</p>
 <section id="loginSection" hidden><form id="login"><label>メールアドレス<input id="email" type="email" autocomplete="username" required maxlength="254"></label><label>パスワード<input id="password" type="password" autocomplete="current-password" required></label><button type="submit" id="signIn">ログイン</button></form><p class="small">監視盤専用アカウントを使用してください。AIサービスの認証情報は不要です。</p></section>
-<section id="workspace" hidden><div class="actions"><button id="logout" type="button">ログアウト</button><button id="refresh" type="button">同期</button></div><p class="small">状態は手動登録です。自動取得は未対応です。</p>
+<section id="workspace" hidden><div class="actions"><button id="logout" type="button">ログアウト</button><button id="refresh" type="button">同期</button><button id="migrate" type="button" hidden>この端末の既存登録を移行</button></div><p class="small">状態は手動登録です。自動取得は未対応です。</p>
 <form id="cardForm"><label>チャット名<input id="title" required maxlength="160"></label><label>個別チャットURL<input id="url" required type="url" maxlength="2048"></label><label>状態<select id="status"></select></label><div class="actions"><button type="submit">保存</button><button id="cancel" type="button">編集を取消</button></div></form>
 <section id="cards" aria-label="チャット一覧"></section><section id="conflicts" aria-label="競合した変更"></section></section>
 <p><a id="back" href="/index.html" hidden>端末単独・PC直接接続に戻る</a></p><footer>チャット本文・AIサービスのCookieは取得しません。</footer></main></body></html>

@@ -1,10 +1,13 @@
 import raw from './cloud-config.mjs';
-import {cloudConfig} from './cloud-config-util.mjs';
+import {cloudConfig,localMigrationOrigin} from './cloud-config-util.mjs';
 import {createCloudSession,CloudHttpError} from './cloud-session.mjs';
 import {watchStore} from './client-sync.mjs';
+import {migrationOperations,migrationSource,accountRequest} from './migration-source.mjs';
+import {requestApi,storageLock} from './platform.mjs';
 import {webCard,states,chatLink} from './shared.mjs';
 const $=id=>document.getElementById(id),native=globalThis.Capacitor?.isNativePlatform?.()===true,config=cloudConfig(raw);
-let session=null,context=null,edit=null,epoch=0,busy=false;
+const localPage=!!localMigrationOrigin(location.origin),canMigrate=native||localPage;
+let session=null,context=null,edit=null,epoch=0,busy=false,migrating=false;
 const note=s=>{$('notice').textContent=s;};
 const element=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const button=(text,fn)=>{const e=element('button',text);e.type='button';e.onclick=fn;return e;};
@@ -18,7 +21,7 @@ async function transport(url,{method,headers,body}){
 }
 function resetForm(){edit=null;$('cardForm').reset();$('status').value='unknown';}
 function clear(message){
- epoch++;session?.logout();context=null;busy=false;resetForm();$('cards').replaceChildren();$('conflicts').replaceChildren();
+ epoch++;session?.logout();context=null;busy=false;migrating=false;resetForm();$('cards').replaceChildren();$('conflicts').replaceChildren();
  $('workspace').hidden=true;$('loginSection').hidden=!session;$('email').value='';$('password').value='';$('signIn').disabled=false;note(message);
 }
 function render(){
@@ -40,10 +43,11 @@ function render(){
   $('conflicts').append(p);
  }
  $('refresh').disabled=busy;
+ $('migrate').hidden=!canMigrate;$('migrate').disabled=busy||migrating;
 }
 async function sync(){
  const target=context;if(!target||busy)return;busy=true;render();
- try{await target.store.reconcile(session.request);if(context===target)note(target.store.pending()?'同期保留中':'同期済み');}
+ try{await target.store.reconcile(accountRequest(target,()=>context,session));if(context===target)note(target.store.pending()?'同期保留中':'同期済み');}
  catch(e){if(context!==target)return;if([401,403].includes(e.status)){clear('認証が無効です。再ログインしてください。');return;}
  note(e.code==='SERVER_ROLLBACK'?'クラウドの履歴が古いため同期を停止しました。':'同期できません。端末の保存済みデータを表示しています。');}
  finally{if(context===target){busy=false;render();}}
@@ -54,23 +58,41 @@ async function change(ops){
  catch{if(context===target)note('端末に保存できませんでした。変更は確定していません。');}
 }
 for(const [k,label] of Object.entries(states)){if(k==='unavailable')continue;const o=element('option',label);o.value=k;$('status').append(o);}
-$('status').value='unknown';$('back').hidden=!native;
-if(config&&(native||location.origin===config.origin)){session=createCloudSession(config,transport);clear('専用アカウントでログインしてください。');}
+$('status').value='unknown';$('back').hidden=!canMigrate;$('back').href=native?'/index.html':'/';
+if(config&&(canMigrate||location.origin===config.origin)){session=createCloudSession(config,transport);clear('専用アカウントでログインしてください。');}
 else note('クラウド接続先が未設定です。配備済みの正式なアプリを利用してください。');
 $('login').onsubmit=async e=>{
  e.preventDefault();if(!session||$('signIn').disabled)return;
  const attempt=++epoch;$('signIn').disabled=true;const email=$('email').value,password=$('password').value;$('password').value='';note('認証中');
  try{
   const uid=await session.login(email,password);
+  if(epoch!==attempt)return;
   await session.request('/api/sync'); // Check server allowlist before loading any cache.
   if(epoch!==attempt)return;
   const store=watchStore({storage:localStorage,origin:'cloud:'+config.origin+':'+encodeURIComponent(uid),lock:(key,fn)=>navigator.locks?.request?navigator.locks.request(key,fn):fn()});
-  context={store};$('loginSection').hidden=true;$('workspace').hidden=false;$('email').value='';render();await sync();
+  context={store,uid,email};$('loginSection').hidden=true;$('workspace').hidden=false;$('email').value='';render();await sync();
  }catch{if(epoch===attempt)clear('ログインできません。設定・アカウント・通信を確認してください。');}
  finally{if(epoch===attempt)$('signIn').disabled=false;}
 };
 $('logout').onclick=()=>clear('ログアウトしました。未同期の変更は同じアカウントの次回ログイン時に再送します。');
 $('refresh').onclick=sync;$('cancel').onclick=resetForm;
+$('migrate').onclick=async()=>{
+ const target=context;if(!canMigrate||!target||busy||migrating)return;
+ migrating=true;render();
+ try{
+  const cards=await migrationSource({storage:localStorage,native,origin:location.origin,request:requestApi,lock:storageLock});
+  if(context!==target||session.uid()!==target.uid)return;
+  const ops=migrationOperations(cards);
+  if(!ops.length){note('移行対象の登録はありません。');return;}
+  if(!confirm(target.email+' のクラウドアカウントへ '+ops.length+' 件を追加します。既存のクラウド登録・削除履歴は優先し、移行元は削除しません。続けますか？'))return;
+  if(context!==target||session.uid()!==target.uid)return;
+  await target.store.enqueue(ops);
+  if(context!==target)return;
+  note('移行対象を端末に保存しました。既存・削除済みのクラウド登録は上書きしません。');
+  await sync();
+ }catch{if(context===target)note('移行できません。接続元の同期・競合・保存容量を確認してください。元の登録は保持されています。');}
+ finally{if(context===target){migrating=false;render();}}
+};
 $('cardForm').onsubmit=e=>{
  e.preventDefault();if(!context)return;
  const card=webCard({title:$('title').value,url:$('url').value,status:$('status').value});

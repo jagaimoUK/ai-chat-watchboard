@@ -21,3 +21,6 @@ PC・Androidで認証したユーザーごとにキャッシュと同期キュ�
 
 ## 第3段階のクライアント（未配備）
 PCは専用Cloud RunのHTTPS URLから、AndroidはAPK内の「クラウドで利用する」から専用Firebaseアカウントでログイン。既存PC/Tailscaleとは別画面。WATCHBOARD_CLOUD_ORIGIN（正規run.app origin）とWATCHBOARD_FIREBASE_WEB_API_KEY（公開設定値）をCloud Run環境変数とAPKステージングに同一値で設定。未設定APKはクラウド利用不可。リリースワークフローへの設定注入は未実装。認証先は固定Google Firebase REST、トークン送信先は固定配備先。トークンはメモリのみ、期限切れや再起動で再ログイン。アカウント別キャッシュはログアウト後も残るため共有端末には不向き。ログイン中の通信断は閲覧可能だがオフライン再起動後閲覧は未対応。自動移行・PC自動取得の転送、PWAインストール、トークン更新、実Firebase・Android実機は残課題。管理者が専用ユーザーを準備する。Google OAuth/登録画面は未実装。
+
+## 第4段階: 既存登録の移行とPR #2統合
+Android単独ストアとPC直接接続を統合。クラウドログイン後「この端末の既存登録を移行」を明示操作し、対象アカウントと件数を確認して追加。元の登録は削除しない。PC接続データは接続元の通常同期が成功し、未同期・競合がない場合だけ移行する。Androidでは現在選択中の単独または直接接続モードが移行元。クラウド側の既存・削除済みカードは優先。クラウド同期を以前のPC登録へ書き戻す処理はない。PC起動環境に WATCHBOARD_CLOUD_ORIGIN と WATCHBOARD_FIREBASE_WEB_API_KEY を設定し、Cloud Runの WATCHBOARD_MIGRATION_ORIGIN に実際のループバック origin（例 http://127.0.0.1:4788）を一つ指定。指定originのみ /api/sync CORSを許可し、Bearer認証は必須。Tailscale PWAからの移行は未対応。旧アカウントの同期中にログアウトしても別アカウントの認証で再送しないよう各リクエストをガード（送信済み要求は取り消せない）。地域付きCloud Run URL対応。認証自動更新、実環境・実機検証、配布は未実施。

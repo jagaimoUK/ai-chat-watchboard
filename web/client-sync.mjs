@@ -137,3 +137,36 @@ export function statusEvents(before, after){
  }
  return output;
 }
+
+/** Device-only bookmarks; never shares a namespace with a remote account. */
+export function standaloneStore({storage,lock=(_,fn)=>fn()}){
+ const key='watchboard-standalone-v1';
+ function read(){
+  const raw=storage.getItem(key);
+  if(raw===null)return {revision:0,entries:[]};
+  const value=JSON.parse(raw);
+  return {revision:value.revision,entries:scanEntries(value)};
+ }
+ let state=read();
+ async function enqueue(changes){
+  await lock(key,()=>{
+   const draft=read();
+   for(const {kind,card,id,baseVersion} of changes){
+    const cardId=card?.id??id;
+    const index=draft.entries.findIndex(e=>e.id===cardId);
+    const old=draft.entries[index];
+    if(kind==='migrate'&&old)continue;
+    if(!['upsert','migrate','delete'].includes(kind)||!cardId||
+      (kind!=='delete'&&(!card||webCard(card,card.updatedAt)?.id!==cardId)))throw Error('Invalid local change');
+    if(baseVersion!==undefined&&baseVersion!==(old?.version??0))throw Error('Local edit is stale');
+    const entry={id:cardId,version:++draft.revision,card:kind==='delete'?null:card};
+    if(index<0)draft.entries.push(entry);else draft.entries[index]=entry;
+   }
+   scanEntries(draft);
+   storage.setItem(key,JSON.stringify(draft));
+   state=draft;
+  });
+ }
+ return {key,enqueue,reload:()=>{state=read();},cards:()=>state.entries.filter(e=>e.card).map(e=>e.card).sort((a,b)=>b.updatedAt-a.updatedAt),
+  versionFor:id=>state.entries.find(e=>e.id===id)?.version??0,pending:()=>0,conflicts:()=>[]};
+}
