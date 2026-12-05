@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='ai-watchboard-shell-v3';
+const CACHE='ai-watchboard-shell-v4';
 const SHELL=['/','/styles.css','/app.mjs','/shared.mjs','/client-sync.mjs','/platform.mjs','/app.webmanifest','/icon-180.png','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);

@@ -1,9 +1,10 @@
 import {labels,states,webCard,chatLink} from './shared.mjs';
-import {authDenied,legacyCards,nativeOrigin,nativeOriginKey,statusEvents,watchStore} from './client-sync.mjs';
+import {authDenied,legacyCards,nativeOrigin,nativeOriginKey,statusEvents,watchStore,standaloneStore} from './client-sync.mjs';
 import {native,notifyStatuses,notificationPermission,openExternal,requestApi,storageLock} from './platform.mjs';
 const $=id=>document.getElementById(id);
 const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
 const storage=window.localStorage;
+const nativeModeKey='watchboard-native-mode-v1';
 let selected='', editing=null, editVersion=undefined, snapshot=null, previous=null, failed=false, context=null;
 let syncText='最初の同期を確認中', denied=false, updatedAt=null;
 const load=(key,fallback=null)=>{try{return JSON.parse(storage.getItem(key)||'null')??fallback;}catch{return fallback;}};
@@ -13,14 +14,14 @@ function setup(origin){
  context=origin?{
   origin, overviewKey:'watchboard-overview-v1:'+origin, deniedKey:'watchboard-denied-v1:'+origin,
   store:watchStore({storage,origin,legacy:native?[]:legacyCards(storage),lock:storageLock}),refreshing:false,
- }:null;
- denied=!!context&&load(context.deniedKey,false)===true;
- const saved=context&&!denied?load(context.overviewKey):null;
+ }:{standalone:true,origin:null,store:standaloneStore({storage,lock:storageLock}),refreshing:false};
+ denied=!context.standalone&&load(context.deniedKey,false)===true;
+ const saved=!context.standalone&&!denied?load(context.overviewKey):null;
  snapshot=saved?.snapshot??null;updatedAt=saved?.at??null;
  previous=null;failed=!!saved;
- syncText=origin?'同期を確認中':'Android版を使うには、上の接続先を設定してください。';
+ syncText=origin?'同期を確認中':'端末内に保存（PC未連携・自動取得なし）';
 }
-setup(native?nativeOrigin(load(nativeOriginKey)):location.origin);
+setup(native?(load(nativeModeKey)==='standalone'?null:nativeOrigin(load(nativeOriginKey))):location.origin);
 const pins=()=>context&&!denied?context.store.cards():[];
 const scope={local:'ローカル',cloud:'クラウド',web:'Web・手動登録'};
 const sourceNames={codex:'Codex', 'claude-code':'Claude Code','gemini-cli':'Gemini CLI','antigravity-cli':'Antigravity CLI','antigravity-app':'Antigravity アプリ'};
@@ -57,17 +58,18 @@ function render(){
  $('pinFields').disabled=!context||denied;
  $('importLinks').disabled=!context||denied;
  $('exportLinks').disabled=!context||denied;
- $('refresh').disabled=!context||!!context?.refreshing;
+ $('refresh').disabled=!context||context.standalone||!!context?.refreshing;
+ if(native)$('standaloneMode').disabled=!!context?.standalone;
  const rows=allRows(), q=$('query').value.trim().toLocaleLowerCase();
  const matched=rows.filter(r=>(!selected||selected===r.provider)&&(!q||[r.title,r.project,r.branch,r.machine,labels[r.provider],r.sessionId].filter(Boolean).join(' ').toLocaleLowerCase().includes(q)));
  matched.sort((a,b)=>order[a.status]-order[b.status]||(b.updatedAt||0)-(a.updatedAt||0)||a.title.localeCompare(b.title,'ja'));
  $('counts').replaceChildren(...['waiting','running','done','unavailable'].map(s=>{const box=make('div',undefined,'tile');box.append(make('b',String(matched.filter(r=>r.status===s).length)),make('span',states[s]));return box;}));
  const l=snapshot?.local,c=snapshot?.cloud;
- $('local').textContent=failed?'監視盤との接続が切れています':l?.state==='ok'?'接続済み · '+fmt(l.seenAt):l?'取得不能：Agent Lookoutを起動':'確認中';
- $('cloud').textContent=failed?'取得不能':c?.state==='off'?'未接続（任意）':c?.state==='ok'?'接続済み · '+fmt(c.seenAt):c?'取得不能：Codex CLI・ログインを確認':'確認中';
+ $('local').textContent=context?.standalone?'未連携':failed?'監視盤との接続が切れています':l?.state==='ok'?'接続済み · '+fmt(l.seenAt):l?'取得不能：Agent Lookoutを起動':'確認中';
+ $('cloud').textContent=context?.standalone?'未連携':failed?'取得不能':c?.state==='off'?'未接続（任意）':c?.state==='ok'?'接続済み · '+fmt(c.seenAt):c?'取得不能：Codex CLI・ログインを確認':'確認中';
  $('details').textContent=l?.state==='ok'?Object.entries(l.sources).map(([k,v])=>k+' '+v).join(' ／ '):'';
  $('cards').replaceChildren();
- if(!matched.length)$('cards').append(make('p',selected||q?'該当するチャットはありません。':'まだチャットがありません。Agent Lookoutを起動するか、下からWebチャットを登録してください。','empty'));
+ if(!matched.length)$('cards').append(make('p',selected||q?'該当するチャットはありません。':context?.standalone?'まだチャットがありません。下からWebチャットを登録してください。':'まだチャットがありません。Agent Lookoutを起動するか、下からWebチャットを登録してください。','empty'));
  for(const r of matched){
   const card=make('article'), info=make('div'), bar=make('div',undefined,'actions');
   info.append(make('span',states[r.status]||states.unknown,'badge '+r.status),make('span',(Object.hasOwn(sourceNames,r.source)?sourceNames[r.source]:labels[r.provider])+' · '+scope[r.scope],'badge'),make('h2',r.title));
@@ -105,14 +107,14 @@ $('pin').addEventListener('submit',async e=>{
  const newLink=editing&&editing!==card.id;
  if(!await save([{kind:'upsert',card,baseVersion:editing===card.id?editVersion:undefined}]))return;
  fill(null);$('add').open=false;
- msg(newLink?'別のチャットとして端末に保存しました。元の登録も残しています。':'端末に保存しました。接続時にPCと同期します。');
+ msg(newLink?'別のチャットとして端末に保存しました。元の登録も残しています。':context?.standalone?'端末内に保存しました。':'端末に保存しました。接続時にPCと同期します。');
  render();refresh();
 });
-const remove=action('登録を削除',async()=>{if(editing&&await save([{kind:'delete',id:editing,baseVersion:editVersion}])){fill(null);$('add').open=false;msg('登録を削除しました。接続時にPCと同期します。');render();refresh();}});remove.id='remove';remove.hidden=true;$('cancel').after(remove);
+const remove=action('登録を削除',async()=>{if(editing&&await save([{kind:'delete',id:editing,baseVersion:editVersion}])){fill(null);$('add').open=false;msg(context?.standalone?'端末内の登録を削除しました。':'登録を削除しました。接続時にPCと同期します。');render();refresh();}});remove.id='remove';remove.hidden=true;$('cancel').after(remove);
 $('cancel').onclick=()=>{fill(null);$('add').open=false;};
 async function refresh(){
  const target=context;
- if(!target||target.refreshing)return;
+ if(!target||target.standalone||target.refreshing)return;
  target.refreshing=true;$('refresh').disabled=true;
  const request=(path,body)=>requestApi(target.origin,path,body);
  try{
@@ -153,13 +155,19 @@ window.addEventListener('storage',e=>{if(e.key===context?.store.key){context.sto
 setInterval(()=>{if(!document.hidden)refresh();},15000);
 $('nativeSetup').hidden=!native;
 if(native){
- $('serverUrl').value=context?.origin??'';
+ $('serverUrl').value=nativeOrigin(load(nativeOriginKey))??'';
+ $('standaloneMode').onclick=()=>{
+  if(!write(nativeModeKey,'standalone')){msg('利用モードを保存できませんでした。');return;}
+  $('recoveryText').hidden=true;$('recoveryText').value='';
+  setup(null);fill(null);$('add').open=false;
+  msg('端末単独モードに切り替えました。PC側の登録は変更しません。');render();
+ };
  $('serverForm').onsubmit=e=>{
   e.preventDefault();
   const next=nativeOrigin($('serverUrl').value);
   if(!next){msg('Tailscale Serveの https://PC名.ネットワーク名.ts.net を入力してください。');return;}
-  if(!write(nativeOriginKey,next)){msg('接続先を端末に保存できませんでした。');return;}
-  if(next!==context?.origin){
+  if(!write(nativeOriginKey,next)||!write(nativeModeKey,'connected')){msg('接続先を端末に保存できませんでした。');return;}
+  if(context?.standalone||next!==context?.origin){
    $('recoveryText').hidden=true;$('recoveryText').value='';
    setup(next);fill(null);$('add').open=false;
   }

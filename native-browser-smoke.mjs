@@ -41,6 +41,14 @@ try{
   await page.locator('#serverUrl').fill(host);
   await page.getByRole('button',{name:'接続先を保存'}).click();
  };
+ await page.locator('#add summary').click();
+ await page.locator('#title').fill('Standalone fixture');
+ await page.locator('#url').fill('https://chatgpt.com/c/standalone');
+ await page.locator('#pin button[type=submit]').click();
+ await page.getByRole('heading',{name:'Standalone fixture'}).waitFor();
+ await page.reload();
+ await page.getByRole('heading',{name:'Standalone fixture'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.lastCalls),[]);
  await enterHost('https://outside.example/');
  await page.getByText('Tailscale Serveの',{exact:false}).first().waitFor();
  assert.deepEqual(await page.evaluate(()=>window.lastCalls),[]);
@@ -68,6 +76,9 @@ try{
  await page.evaluate(()=>{window.mock.denied=true;});
  await page.locator('#refresh').click();
  await page.getByText('この接続は許可されていません。',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:/Private (session|bookmark) fixture/}).count(),0);
+ await page.locator('#standaloneMode').click();
+ await page.getByRole('heading',{name:'Standalone fixture'}).waitFor();
  assert.equal(await page.getByRole('heading',{name:/Private (session|bookmark) fixture/}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Native bridge mock smoke passed: origin gate, explicit native HTTP without redirects, browser link handoff, generic notification, cross-origin isolation and auth denial.');
