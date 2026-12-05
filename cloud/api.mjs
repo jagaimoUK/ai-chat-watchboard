@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {cloudConfig} from '../web/cloud-config-util.mjs';
+import {cloudConfig,localMigrationOrigin} from '../web/cloud-config-util.mjs';
 import {readSyncBody,emptySyncState,validateSyncState,syncSnapshot,applySyncOperations} from '../sync-store.mjs';
 const maxStateBytes=800*1024;
 const tooLarge=()=>Object.assign(Error('Cloud bookmark storage limit reached'),{syncStatus:409});
@@ -35,16 +35,25 @@ function send(res,status,data){
  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
  res.end(JSON.stringify(data));
 }
-const assets=new Map([['/','cloud.html'],['/cloud.html','cloud.html'],...['cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','client-sync.mjs','shared.mjs','styles.css'].map(x=>['/'+x,x])]);
+const assets=new Map([['/','cloud.html'],['/cloud.html','cloud.html'],...['cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','migration-source.mjs','platform.mjs','client-sync.mjs','shared.mjs','styles.css'].map(x=>['/'+x,x])]);
 const pageHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"};
-export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null}){
+export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null,migrationOrigin=null}){
  const config=publicConfig?cloudConfig(publicConfig):null;
  if(publicConfig&&!config)throw Error('Invalid cloud public configuration');
+ if(migrationOrigin&&(!config||!localMigrationOrigin(migrationOrigin)))throw Error('Invalid migration origin');
  const allowed=new Set(allowedUids??[]);
  if(!allowed.size||[...allowed].some(uid=>typeof uid!=='string'||!uid||uid.length>128))throw Error('Explicit allowed Firebase UIDs required');
  return http.createServer(async(req,res)=>{
-  // No cross-origin browser API and no cookie authentication. Native HTTPS uses bearer tokens.
-  if(req.headers.origin&&req.headers.origin!==config?.origin){send(res,403,{error:'Unsupported request origin'});return;}
+  const origin=req.headers.origin, migration=!!migrationOrigin&&origin===migrationOrigin&&req.url==='/api/sync';
+  if(origin&&origin!==config?.origin&&!migration){send(res,403,{error:'Unsupported request origin'});return;}
+  if(migration){
+   res.setHeader('Access-Control-Allow-Origin',migrationOrigin);res.setHeader('Vary','Origin');
+   if(req.method==='OPTIONS'){
+    const requested=(req.headers['access-control-request-headers']??'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
+    if(!['GET','POST'].includes(req.headers['access-control-request-method'])||requested.some(h=>!['authorization','content-type','x-watchboard-sync'].includes(h))){send(res,403,{error:'Unsupported preflight'});return;}
+    res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Watchboard-Sync','Cache-Control':'no-store'});res.end();return;
+   }
+  }
   if(config&&req.method==='GET'){
    if(req.url==='/cloud-config.mjs'){
     res.writeHead(200,{...pageHeaders,'Content-Type':'text/javascript; charset=utf-8'});res.end('export default '+JSON.stringify(config)+';');return;

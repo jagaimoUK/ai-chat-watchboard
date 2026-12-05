@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import {cloudConfig,localMigrationOrigin} from './web/cloud-config-util.mjs';
 import { createSyncStore, readSyncBody } from './sync-store.mjs';
 import { pathToFileURL } from 'node:url';
 import { cloudSnapshot, localSnapshot, reader } from './sources.mjs';
@@ -13,6 +14,7 @@ const files=new Map([
  ['/', ['index.html','text/html']], ['/styles.css',['styles.css','text/css']],
  ['/app.mjs',['app.mjs','text/javascript']], ['/shared.mjs',['shared.mjs','text/javascript']],
  ['/client-sync.mjs',['client-sync.mjs','text/javascript']], ['/platform.mjs',['platform.mjs','text/javascript']],
+ ...['cloud.html','cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','migration-source.mjs'].map(n=>['/'+n,[n,n.endsWith('.html')?'text/html':'text/javascript']]),
  ['/app.webmanifest',['app.webmanifest','application/manifest+json']], ['/sw.js',['sw.js','text/javascript']],
  ...[180,192,512].map(n=>['/icon-'+n+'.png',['icon-'+n+'.png','image/png']]),
 ]);
@@ -44,7 +46,9 @@ function validMobileHost(host){
 }
 function validMobileUser(user){return typeof user==='string'&&user.length<=200&&/^[^\s@,]+@[^\s@,]+$/.test(user);}
 export function createWatchboard(options={}){
- const {port=4788,lookoutPort=4777,collect=createCollectors(options),mobile=null,sync=null}=options;
+ const {port=4788,lookoutPort=4777,collect=createCollectors(options),mobile=null,sync=null,cloudPublicConfig=null}=options;
+ const configured=cloudConfig(cloudPublicConfig);
+ if(cloudPublicConfig&&!configured)throw Error('Invalid cloud configuration');
  if(mobile&&(!validMobileHost(mobile.host)||!validMobileUser(mobile.user)))throw Error('Invalid mobile configuration');
  return http.createServer(async(req,res)=>{
   const host='127.0.0.1:'+(res.socket?.localPort||port);
@@ -88,6 +92,15 @@ export function createWatchboard(options={}){
     respond(res,200,'application/json',JSON.stringify({local:l,cloud:c,mode:mobile?'mobile':'desktop',lookoutUrl:mobile?null:'http://127.0.0.1:'+lookoutPort+'/'}));return;
    }
    if(req.url==='/api/health'){respond(res,200,'application/json','{"ok":true}');return;}
+   if(req.url==='/cloud-config.mjs'){
+    respond(res,200,'text/javascript','export default '+JSON.stringify(!mobile?configured:null)+';');return;
+   }
+   if(req.url==='/cloud.html'){
+    if(mobile||!configured||!localMigrationOrigin(origin)){respond(res,404,'text/plain','Cloud setup unavailable');return;}
+    const policy=csp.replace("connect-src 'self'","connect-src 'self' https://identitytoolkit.googleapis.com "+configured.origin);
+    res.writeHead(200,{...headers,'Content-Security-Policy':policy,'Content-Type':'text/html; charset=utf-8'});
+    res.end(await readFile(new URL('cloud.html',web)));return;
+   }
    const f=files.get(req.url);
    if(!f){respond(res,404,'text/plain','Not found');return;}
    respond(res,200,f[1],await readFile(new URL(f[0],web)));
@@ -123,7 +136,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const o=getOptions(process.argv.slice(2)),collect=createCollectors(o);
   const base=process.platform==='win32'?(process.env.LOCALAPPDATA||homedir()):homedir();
   const sync=createSyncStore(o.dataDir||join(base,'.ai-chat-watchboard'));
-  launch({...o,collect,sync,mobile:null},o.port,'AIチャット監視盤: http://127.0.0.1:'+o.port+'/');
+  const cloudPublicConfig=process.env.WATCHBOARD_CLOUD_ORIGIN||process.env.WATCHBOARD_FIREBASE_WEB_API_KEY?{origin:process.env.WATCHBOARD_CLOUD_ORIGIN,apiKey:process.env.WATCHBOARD_FIREBASE_WEB_API_KEY}:null;
+  launch({...o,collect,sync,cloudPublicConfig,mobile:null},o.port,'AIチャット監視盤: http://127.0.0.1:'+o.port+'/');
   if(o.mobile)launch({...o,collect,sync},o.mobilePort,'スマホ用（Tailscale Serve経由）: https://'+o.mobile.host+'/');
  }catch(e){console.error(e.message);process.exitCode=1;}
 }

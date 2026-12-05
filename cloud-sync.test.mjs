@@ -66,3 +66,15 @@ test('cloud HTTP checks bearer auth and UID before storage, blocks cross origin,
 test('configuration fails closed if no owner allowlist',()=>{
  assert.throws(()=>createCloudApi({allowedUids:[]}),/UID/);
 });
+
+test('migration CORS only allows configured loopback origin and never bypasses bearer auth',async t=>{
+ const origin='http://127.0.0.1:4788',db=makeDb();
+ const server=createCloudApi({publicConfig:{origin:'https://watchboard-example.run.app',apiKey:'fake-public-key-for-tests-only'},migrationOrigin:origin,allowedUids:['alice'],verifyToken:async()=>({uid:'alice'}),storeFor:uid=>createCloudStore(db,uid)});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/sync';
+ const preflight=await fetch(url,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type,x-watchboard-sync'}});
+ assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+ const missing=await fetch(url,{headers:{Origin:origin}});assert.equal(missing.status,401);assert.equal(missing.headers.get('access-control-allow-origin'),origin);
+ const other=await fetch(url,{headers:{Origin:'http://127.0.0.1:4789',Authorization:'Bearer a.b.c'}});assert.equal(other.status,403);assert.equal(other.headers.get('access-control-allow-origin'),null);
+ assert.equal((await fetch(url,{headers:{Origin:origin,Authorization:'Bearer a.b.c'}})).status,200);
+});
