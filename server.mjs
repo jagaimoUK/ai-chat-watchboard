@@ -97,7 +97,7 @@ export function createWatchboard(options={}){
    }
    if(req.url==='/cloud.html'){
     if(mobile||!configured||!localMigrationOrigin(origin)){respond(res,404,'text/plain','Cloud setup unavailable');return;}
-    const policy=csp.replace("connect-src 'self'","connect-src 'self' https://identitytoolkit.googleapis.com "+configured.origin);
+    const policy=csp.replace("connect-src 'self'","connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com "+configured.origin);
     res.writeHead(200,{...headers,'Content-Security-Policy':policy,'Content-Type':'text/html; charset=utf-8'});
     res.end(await readFile(new URL('cloud.html',web)));return;
    }
