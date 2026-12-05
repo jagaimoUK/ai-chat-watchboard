@@ -139,3 +139,16 @@ test('offline service worker intercepts shell only and does not serve cached she
  forbidden=true;assert.equal((await get('/')).status,403);assert.equal(cacheReads,1);
  forbidden=false;online=true;assert.equal(await (await get('/')).text(),'live');assert.equal(cacheReads,1);
 });
+
+test('PC migration screen permits both official Firebase auth endpoints without broadening origin access',async t=>{
+ const cloudPublicConfig={origin:'https://watchboard-test.run.app',apiKey:'synthetic-public-test-config'};
+ const server=createWatchboard({cloudPublicConfig});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const url='http://127.0.0.1:'+server.address().port+'/cloud.html';
+ const page=await fetch(url);
+ assert.equal(page.status,200);
+ const connect=page.headers.get('content-security-policy').split(';').find(part=>part.trim().startsWith('connect-src')).trim().split(/\s+/);
+ assert.deepEqual(connect,['connect-src',"'self'",'https://identitytoolkit.googleapis.com','https://securetoken.googleapis.com',cloudPublicConfig.origin]);
+ await page.text();
+});
