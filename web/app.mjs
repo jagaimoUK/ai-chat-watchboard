@@ -200,6 +200,29 @@ if(location.hash.startsWith('#add=')){
  if(form){fill(form);editing=null;$('cancel').hidden=true;$('remove').hidden=true;msg('取り込むチャットを確認して保存してください。');}
 }
 
+// Do not load the Android bridge in PWA or in a future iOS wrapper.
+if(native&&globalThis.Capacitor?.getPlatform?.()==='android'&&
+ globalThis.Capacitor?.isPluginAvailable?.('AndroidIncomingShare')){
+ import('./android-share.mjs').then(({startAndroidShare})=>startAndroidShare(
+  globalThis.Capacitor.Plugins.AndroidIncomingShare,
+  share=>{
+   if(share.kind==='multiple'){msg('複数のチャットリンクがあります。1件ずつ共有してください。');return;}
+   if(share.kind!=='valid'){msg('対応サービスの個別チャットのリンクを含むテキストを共有してください。');return;}
+   if(!context||denied){msg('接続を確認するか、端末単独モードに切り替えてから共有してください。');return;}
+   const row=webCard(share.row);
+   if(!row)return;
+   if($('add').open&&($('title').value||$('url').value)&&
+      !window.confirm('未保存の入力を、共有されたチャットのリンクに置き換えますか？')){
+    msg('共有リンクを取り込まず、入力中の内容を残しました。');return;
+   }
+   const existing=pins().find(card=>card.id===row.id);
+   // Keep the previous title/status of a duplicate; never save on receipt.
+   fill(existing||{...row,id:null});
+   msg(existing?'このチャットは登録済みです。変更する場合は確認して保存してください。':'共有されたチャットを確認し、必要なら名前を直して保存してください。');
+  },
+  ()=>msg('共有リンクを読み取れませんでした。もう一度共有してください。')
+ )).catch(()=>msg('共有リンクを読み取れませんでした。もう一度共有してください。'));
+}
 
 const installed=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 let installPrompt=null;

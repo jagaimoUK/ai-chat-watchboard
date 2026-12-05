@@ -1,0 +1,43 @@
+name: Cloud sync CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloud:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: cloud/package-lock.json
+      - run: npm --prefix cloud ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix cloud audit --omit=dev --audit-level=high
+      - run: node --test cloud-client.test.mjs cloud-sync.test.mjs migration.test.mjs
+      - name: Build and smoke test the exact production entrypoint without cloud credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --file cloud/Dockerfile --tag watchboard-cloud:ci .
+          trap 'docker rm -f watchboard-cloud-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name watchboard-cloud-ci --publish 127.0.0.1:18080:8080 \
+            -e WATCHBOARD_FIREBASE_PROJECT=watchboard-ci-only \
+            -e WATCHBOARD_ALLOWED_UIDS=synthetic-ci-uid \
+            -e WATCHBOARD_CLOUD_ORIGIN=https://watchboard-ci.run.app \
+            -e WATCHBOARD_FIREBASE_WEB_API_KEY=synthetic-public-test-config watchboard-cloud:ci
+          endpoint=http://127.0.0.1:18080
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$endpoint/api/health" | grep -q '"ok":true'
+          curl -fsS "$endpoint/" | grep -q 'クラウド同期'
+          curl -fsS "$endpoint/cloud-client.mjs" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$endpoint/api/sync")" = 401

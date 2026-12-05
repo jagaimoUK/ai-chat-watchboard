@@ -4,7 +4,7 @@ import {createCloudSession,CloudHttpError} from './cloud-session.mjs';
 import {watchStore} from './client-sync.mjs';
 import {migrationOperations,migrationSource,accountRequest} from './migration-source.mjs';
 import {requestApi,storageLock} from './platform.mjs';
-import {webCard,states,chatLink} from './shared.mjs';
+import {webCard,states,chatLink,labels} from './shared.mjs';
 const $=id=>document.getElementById(id),native=globalThis.Capacitor?.isNativePlatform?.()===true,config=cloudConfig(raw);
 const localPage=!!localMigrationOrigin(location.origin),canMigrate=native||localPage;
 let session=null,context=null,edit=null,epoch=0,busy=false,migrating=false;
@@ -16,26 +16,32 @@ async function transport(url,{method,headers,body}){
   const r=await globalThis.Capacitor.Plugins.CapacitorHttp.request({url,method,headers,data:body,disableRedirects:true,connectTimeout:5000,readTimeout:15000,responseType:'json'});
   if(r.status!==200)throw new CloudHttpError(r.status);return typeof r.data==='string'?JSON.parse(r.data):r.data;
  }
- const r=await fetch(url,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+ const r=await fetch(url,{method,headers,body:typeof body==='string'?body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw new CloudHttpError(r.status);return r.json();
 }
 function resetForm(){edit=null;$('cardForm').reset();$('status').value='unknown';}
 function clear(message){
  epoch++;session?.logout();context=null;busy=false;migrating=false;resetForm();$('cards').replaceChildren();$('conflicts').replaceChildren();
+ $('providerFilter').value='';$('stateFilter').value='';$('search').value='';
  $('workspace').hidden=true;$('loginSection').hidden=!session;$('email').value='';$('password').value='';$('signIn').disabled=false;note(message);
 }
 function render(){
  if(!context)return;
  $('cards').replaceChildren();
- for(const row of context.store.cards()){
+ const all=context.store.cards(), provider=$('providerFilter').value, state=$('stateFilter').value, query=$('search').value.trim().toLowerCase();
+ const visible=all.filter(row=>(!provider||row.provider===provider)&&(!state||row.status===state)&&(!query||row.title.toLowerCase().includes(query)));
+ for(const row of visible){
   const article=element('article'),info=element('div'),actions=element('div');actions.className='actions';
-  info.append(element('h2',row.title),element('p',states[row.status]||states.unknown));
+  info.append(element('h2',row.title),element('p',[labels[row.provider],states[row.status]||states.unknown,'手動登録'].join('・')));
+  const at=new Date(row.updatedAt);if(Number.isFinite(at.valueOf())){
+   const time=element('time','最終更新 '+at.toLocaleString('ja-JP'));time.dateTime=at.toISOString();time.className='small';info.append(time);
+  }
   const link=element('a','チャットを開く');link.href=chatLink(row.url).url;link.target='_blank';link.rel='noopener noreferrer';
   if(native)link.onclick=e=>{e.preventDefault();globalThis.Capacitor.Plugins.Browser.open({url:link.href}).catch(()=>note('リンクを開けませんでした。'));};
   actions.append(link,button('編集',()=>{edit={id:row.id,version:context.store.versionFor(row.id)};$('title').value=row.title;$('url').value=row.url;$('status').value=row.status;}),button('削除',()=>{if(confirm('この登録を削除しますか？'))change([{kind:'delete',id:row.id,baseVersion:context.store.versionFor(row.id)}]);}));
   article.append(info,actions);$('cards').append(article);
  }
- if(!context.store.cards().length)$('cards').append(element('p','登録はまだありません。'));
+ if(!visible.length)$('cards').append(element('p',all.length?'条件に一致する登録はありません。':'登録はまだありません。'));
  $('conflicts').replaceChildren();
  for(const op of context.store.conflicts()){
   const c=op.card||op.previous;const p=element('p','競合：'+(c?.title||'削除操作')+'（サーバーの記録を維持）');
@@ -57,7 +63,11 @@ async function change(ops){
  try{await target.store.enqueue(ops);if(context!==target)return;resetForm();render();note('端末に保存しました。');await sync();}
  catch{if(context===target)note('端末に保存できませんでした。変更は確定していません。');}
 }
-for(const [k,label] of Object.entries(states)){if(k==='unavailable')continue;const o=element('option',label);o.value=k;$('status').append(o);}
+for(const [k,label] of Object.entries(states)){
+ if(k==='unavailable')continue;const o=element('option',label);o.value=k;$('status').append(o);$('stateFilter').append(o.cloneNode(true));
+}
+for(const [k,label] of Object.entries(labels)){const o=element('option',label);o.value=k;$('providerFilter').append(o);}
+$('providerFilter').onchange=render;$('stateFilter').onchange=render;$('search').oninput=render;
 $('status').value='unknown';$('back').hidden=!canMigrate;$('back').href=native?'/index.html':'/';
 if(config&&(canMigrate||location.origin===config.origin)){session=createCloudSession(config,transport);clear('専用アカウントでログインしてください。');}
 else note('クラウド接続先が未設定です。配備済みの正式なアプリを利用してください。');

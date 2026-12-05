@@ -36,7 +36,7 @@ function send(res,status,data){
  res.end(JSON.stringify(data));
 }
 const assets=new Map([['/','cloud.html'],['/cloud.html','cloud.html'],...['cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','migration-source.mjs','platform.mjs','client-sync.mjs','shared.mjs','styles.css'].map(x=>['/'+x,x])]);
-const pageHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"};
+const pageHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"};
 export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null,migrationOrigin=null}){
  const config=publicConfig?cloudConfig(publicConfig):null;
  if(publicConfig&&!config)throw Error('Invalid cloud public configuration');
