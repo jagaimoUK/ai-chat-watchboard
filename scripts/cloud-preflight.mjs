@@ -19,7 +19,7 @@ export async function inspectCloud({accessToken,email='',requestedApp='',http=fe
   try{
    const res=await http('https://'+service+'.googleapis.com'+path,{
     method:lookup?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{Authorization:'Bearer '+accessToken,...(lookup?{'Content-Type':'application/json'}:{})},
+    headers:{Authorization:'Bearer '+accessToken,'X-Goog-User-Project':project,...(lookup?{'Content-Type':'application/json'}:{})},
     ...(lookup?{body:JSON.stringify(lookup)}:{})
    });
    return {status:res.status,data:res.ok?await res.json():{}};
@@ -83,7 +83,9 @@ async function cli(){
  let accessToken;
  try{
   // Full output is captured in memory, not forwarded to logs, stdout or another process.
-  const r=await get('gcloud',['auth','print-access-token','--quiet'],{timeout:20000,maxBuffer:65536});
+  const runtime=process.platform==='win32'?'cmd.exe':'gcloud';
+  const args=process.platform==='win32'?['/d','/c','gcloud','auth','print-access-token','--quiet']:['auth','print-access-token','--quiet'];
+  const r=await get(runtime,args,{timeout:20000,maxBuffer:65536});
   accessToken=r.stdout.trim();
  }catch{
   console.error('Cloud CLI sign-in is unavailable. Use an already authenticated gcloud session for the intended Google account.');
