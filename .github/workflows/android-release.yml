@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact version already committed to main (example: 0.4.0)'
+        description: 'Exact version already committed to main (example: 0.4.1)'
         required: true
         type: string
+      require_cloud:
+        description: 'Require production cloud configuration and smoke checks'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -54,7 +58,26 @@ jobs:
           WATCHBOARD_MAVEN_CENTRAL_MIRROR: google
           WATCHBOARD_CLOUD_ORIGIN: ${{ vars.WATCHBOARD_CLOUD_ORIGIN }}
           WATCHBOARD_FIREBASE_WEB_API_KEY: ${{ vars.WATCHBOARD_FIREBASE_WEB_API_KEY }}
+          REQUIRE_CLOUD: ${{ inputs.require_cloud }}
         run: |
+          if [[ "$REQUIRE_CLOUD" == true ]]; then
+            node --input-type=module -e '
+              import { cloudConfig } from "./web/cloud-config-util.mjs";
+              const config=cloudConfig({origin:process.env.WATCHBOARD_CLOUD_ORIGIN,apiKey:process.env.WATCHBOARD_FIREBASE_WEB_API_KEY});
+              if (!config) throw Error("Missing or invalid release cloud configuration");
+              const fetchConfig={signal:AbortSignal.timeout(20000),redirect:"error"};
+              const health=await fetch(config.origin+"/api/health",fetchConfig);
+              if (!health.ok || (await health.json()).ok !== true) throw Error("Cloud release target is not ready");
+              const auth=await fetch(config.origin+"/api/sync",fetchConfig);
+              if (auth.status !== 401) throw Error("Unauthenticated sync is not rejected as expected");
+              const deployed=await fetch(config.origin+"/cloud-config.mjs",fetchConfig);
+              const exposed=(await deployed.text()).trim();
+              const payload=exposed.replace(/^export default /, "").replace(/;$/, "");
+              const parsed=JSON.parse(payload);
+              if (!deployed.ok || parsed.origin!==config.origin || parsed.apiKey!==config.apiKey)
+                throw Error("Release variables do not match the live deployment");
+            '
+          fi
           npm run android:sync
           echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
           cd android
@@ -77,10 +100,10 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          baseline="$RUNNER_TEMP/ai-chat-watchboard-0.3.0.apk"
+          baseline="$RUNNER_TEMP/ai-chat-watchboard-0.4.0.apk"
           curl --proto '=https' --proto-redir '=https' --retry 2 --max-time 90 -fsSL \
-            'https://github.com/jagaimoUK/ai-chat-watchboard/releases/download/v0.3.0/ai-chat-watchboard-0.3.0.apk' -o "$baseline"
-          printf '%s  %s\n' '4eca853f3774310062caf1b429aead959ecd4b7b0c1984e672dc3af21897b484' "$baseline" | sha256sum -c
+            'https://github.com/jagaimoUK/ai-chat-watchboard/releases/download/v0.4.0/ai-chat-watchboard-0.4.0.apk' -o "$baseline"
+          printf '%s  %s\n' '03128b8cbacf3f2592ccde19b6be16ca0675a447f8379bcf6550c218c6952928' "$baseline" | sha256sum -c
           bash scripts/check-android-upgrade.sh "$baseline" "publish/ai-chat-watchboard-${VERSION}.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
