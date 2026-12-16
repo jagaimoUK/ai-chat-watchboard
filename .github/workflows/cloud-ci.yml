@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: cloud/package-lock.json
       - run: npm --prefix cloud ci --omit=dev --ignore-scripts --no-audit --no-fund
       - run: npm --prefix cloud audit --omit=dev --audit-level=high
-      - run: node --test cloud-client.test.mjs cloud-sync.test.mjs migration.test.mjs
+      - run: node --test cloud-client.test.mjs cloud-sync.test.mjs migration.test.mjs cloud-ci-observations.test.mjs
       - name: Build and smoke test the exact production entrypoint without cloud credentials
         shell: bash
         run: |
@@ -47,3 +47,5 @@ jobs:
           curl -fsS "$endpoint/" | grep -q 'クラウド同期'
           curl -fsS "$endpoint/cloud-client.mjs" >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' "$endpoint/api/sync")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$endpoint/api/ci")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$endpoint/api/github/workflow-run")" = 404

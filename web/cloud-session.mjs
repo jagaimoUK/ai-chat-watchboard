@@ -40,7 +40,7 @@ export function createCloudSession(raw,transport,now=Date.now){
   return flight;
  }
  async function request(path,body){
-  if(path!=='/api/sync')throw Error('Unknown cloud API');
+  if(path!=='/api/sync'&&!(path==='/api/ci'&&body===undefined))throw Error('Unknown cloud API');
   if(!token)throw new CloudHttpError(401);
   const attempt=generation;
   if(expires-now()<=60_000)await renew(attempt);

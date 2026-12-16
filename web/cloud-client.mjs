@@ -8,6 +8,10 @@ import {webCard,states,chatLink,labels} from './shared.mjs';
 const $=id=>document.getElementById(id),native=globalThis.Capacitor?.isNativePlatform?.()===true,config=cloudConfig(raw);
 const localPage=!!localMigrationOrigin(location.origin),canMigrate=native||localPage;
 let session=null,context=null,edit=null,epoch=0,busy=false,migrating=false;
+const canObserveCi=!!config&&(native||location.origin===config.origin);
+const ciLabels=Object.freeze({success:'成功',failure:'失敗',cancelled:'キャンセル',skipped:'対象外',neutral:'中立',
+ timed_out:'時間切れ',action_required:'要対応',stale:'古い結果',startup_failure:'起動失敗',
+ queued:'待機中',in_progress:'実行中',requested:'実行要求',waiting:'待機中',pending:'待機中',unknown:'状態不明'});
 const note=s=>{$('notice').textContent=s;};
 const element=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const button=(text,fn)=>{const e=element('button',text);e.type='button';e.onclick=fn;return e;};
@@ -23,6 +27,7 @@ function resetForm(){edit=null;$('cardForm').reset();$('status').value='unknown'
 function clear(message){
  epoch++;session?.logout();context=null;busy=false;migrating=false;resetForm();$('cards').replaceChildren();$('conflicts').replaceChildren();
  $('providerFilter').value='';$('stateFilter').value='';$('search').value='';
+ $('ciPanel').hidden=true;$('ciRows').replaceChildren();
  $('workspace').hidden=true;$('loginSection').hidden=!session;$('email').value='';$('password').value='';$('signIn').disabled=false;note(message);
 }
 function render(){
@@ -58,6 +63,47 @@ async function sync(){
  note(e.code==='SERVER_ROLLBACK'?'クラウドの履歴が古いため同期を停止しました。':'同期できません。端末の保存済みデータを表示しています。');}
  finally{if(context===target){busy=false;render();}}
 }
+async function syncCi(){
+ const target=context;
+ if(!canObserveCi||!target||target.ciBusy||target.ciDisabled)return;
+ target.ciBusy=true;
+ const panel=$('ciPanel'), rows=$('ciRows');
+ try{
+  const value=await session.request('/api/ci');
+  if(context!==target)return;
+  if(!value.enabled){target.ciDisabled=true;panel.hidden=true;return;}
+  if(!Array.isArray(value.targets)||value.targets.length>2)throw Error('Invalid CI observation');
+  panel.hidden=false;rows.replaceChildren();
+  for(const item of value.targets){
+   if(typeof item.repo!=='string'||!(/^[a-z0-9-]+\/[a-z0-9_.-]+$/).test(item.repo))throw Error('Invalid CI repository');
+   const card=element('article'),info=element('div');
+   info.append(element('h3',item.repo+' '+(item.kind==='pr'?'PR #':'')+item.ref));
+   card.append(info);rows.append(card);
+   if(item.state!=='observed'){info.append(element('p','取得不能・CI状態は未確認'));continue;}
+   if(typeof item.sha!=='string'||!(/^[a-f0-9]{40}$/).test(item.sha)||!Array.isArray(item.checks)||item.checks.length>30)
+    throw Error('Invalid CI checks');
+   const seen=new Date(item.checkedAt);
+   info.append(element('p','コミット '+item.sha.slice(0,12)+'・取得 '+seen.toLocaleTimeString('ja-JP')+
+     (item.incomplete?'・一部取得のみ':'')));
+   if(!item.checks.length)info.append(element('p','対象ワークフローを未確認'));
+   const list=element('ul');
+   for(const run of item.checks){
+    if(!Number.isSafeInteger(run.id)||run.id<=0||typeof run.status!=='string')throw Error('Invalid run');
+    const li=element('li'),link=element('a',(Object.hasOwn(ciLabels,run.status)?ciLabels[run.status]:'状態不明')+' · run '+run.id);
+    link.href='https://github.com/'+item.repo+'/actions/runs/'+run.id;link.target='_blank';link.rel='noopener noreferrer';
+    if(native)link.onclick=e=>{e.preventDefault();globalThis.Capacitor.Plugins.Browser.open({url:link.href}).catch(()=>note('リンクを開けませんでした。'));};
+    li.append(link);list.append(li);
+   }
+   if(list.childElementCount)info.append(list);
+  }
+ }catch(e){
+  if(context!==target)return;
+  if(e?.status===404){target.ciDisabled=true;panel.hidden=true;return;}
+  if([401,403].includes(e?.status)){clear('認証が無効です。再ログインしてください。');return;}
+  if(!panel.hidden)rows.replaceChildren(element('p','取得不能・CI状態は未確認'));
+ }finally{target.ciBusy=false;}
+}
+function refreshAll(){void sync();void syncCi();}
 async function change(ops){
  const target=context;if(!target)return;
  try{await target.store.enqueue(ops);if(context!==target)return;resetForm();render();note('端末に保存しました。');await sync();}
@@ -80,12 +126,12 @@ $('login').onsubmit=async e=>{
   await session.request('/api/sync'); // Check server allowlist before loading any cache.
   if(epoch!==attempt)return;
   const store=watchStore({storage:localStorage,origin:'cloud:'+config.origin+':'+encodeURIComponent(uid),lock:(key,fn)=>navigator.locks?.request?navigator.locks.request(key,fn):fn()});
-  context={store,uid,email};$('loginSection').hidden=true;$('workspace').hidden=false;$('email').value='';render();await sync();
+  context={store,uid,email};$('loginSection').hidden=true;$('workspace').hidden=false;$('email').value='';render();refreshAll();
  }catch{if(epoch===attempt)clear('ログインできません。設定・アカウント・通信を確認してください。');}
  finally{if(epoch===attempt)$('signIn').disabled=false;}
 };
 $('logout').onclick=()=>clear('ログアウトしました。未同期の変更は同じアカウントの次回ログイン時に再送します。');
-$('refresh').onclick=sync;$('cancel').onclick=resetForm;
+$('refresh').onclick=refreshAll;$('cancel').onclick=resetForm;
 $('migrate').onclick=async()=>{
  const target=context;if(!canMigrate||!target||busy||migrating)return;
  migrating=true;render();
@@ -110,8 +156,8 @@ $('cardForm').onsubmit=e=>{
  if(edit?.id!==card.id&&context.store.cards().some(c=>c.id===card.id)){note('既存の登録は編集ボタンから変更してください。');return;}
  change([{kind:'upsert',card,baseVersion:edit?.id===card.id?edit.version:0}]);
 };
-window.addEventListener('online',sync);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
+window.addEventListener('online',refreshAll);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll();});
 window.addEventListener('storage',e=>{if(context?.store.key===e.key){context.store.reload();render();}});
-setInterval(()=>{if(!document.hidden)sync();},60000);
+setInterval(()=>{if(!document.hidden)refreshAll();},60000);
 window.addEventListener('pagehide',()=>{if(session)clear('再ログインしてください。');});

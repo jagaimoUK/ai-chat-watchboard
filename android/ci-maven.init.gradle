@@ -9,9 +9,10 @@ if (choice != null && choice != 'canonical') {
     def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
     gradle.beforeProject { project ->
         [project.buildscript.repositories, project.repositories].each { repositories ->
-            repositories.whenObjectAdded { repository ->
-                if (repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
-                    repository.url?.toString()?.replaceFirst('/$', '') == central) {
+            // Root allprojects can configure the child before beforeProject fires.
+            // Visit existing repositories as well as repositories added later.
+            repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repository ->
+                if (repository.url?.toString()?.replaceFirst('/$', '') == central) {
                     repository.setUrl(mirror)
                 }
             }
