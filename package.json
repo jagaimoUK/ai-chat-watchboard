@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node --test",
     "android:sync": "node scripts/stage-capacitor.mjs && cap sync android",
-    "test:browser": "node browser-smoke.mjs && node native-browser-smoke.mjs && node cloud-browser-smoke.mjs"
+    "test:browser": "node browser-smoke.mjs && node native-browser-smoke.mjs && node cloud-browser-smoke.mjs && node cloud-ci-browser-smoke.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.3",

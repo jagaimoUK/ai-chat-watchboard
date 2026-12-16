@@ -37,13 +37,20 @@ function send(res,status,data){
 }
 const assets=new Map([['/','cloud.html'],['/cloud.html','cloud.html'],...['cloud-client.mjs','cloud-session.mjs','cloud-config-util.mjs','migration-source.mjs','platform.mjs','client-sync.mjs','shared.mjs','styles.css'].map(x=>['/'+x,x])]);
 const pageHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"};
-export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null,migrationOrigin=null}){
+export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=null,migrationOrigin=null,ci=null}){
  const config=publicConfig?cloudConfig(publicConfig):null;
  if(publicConfig&&!config)throw Error('Invalid cloud public configuration');
  if(migrationOrigin&&(!config||!localMigrationOrigin(migrationOrigin)))throw Error('Invalid migration origin');
  const allowed=new Set(allowedUids??[]);
  if(!allowed.size||[...allowed].some(uid=>typeof uid!=='string'||!uid||uid.length>128))throw Error('Explicit allowed Firebase UIDs required');
  return http.createServer(async(req,res)=>{
+  if(req.url==='/api/github/workflow-run'){
+   if(!ci){send(res,404,{error:'Not found'});return;}
+   const status=await ci.webhook(req);
+   if(status===204){res.writeHead(204,{'Cache-Control':'no-store'});res.end();}
+   else send(res,status,{error:'Webhook unavailable or rejected'});
+   return;
+  }
   const origin=req.headers.origin, migration=!!migrationOrigin&&origin===migrationOrigin&&req.url==='/api/sync';
   if(origin&&origin!==config?.origin&&!migration){send(res,403,{error:'Unsupported request origin'});return;}
   if(migration){
@@ -68,8 +75,9 @@ export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=nu
   }
   if(req.headers.cookie){send(res,403,{error:'Unsupported authentication'});return;}
   if(req.url==='/api/health'&&req.method==='GET'){send(res,200,{ok:true});return;}
-  if(req.url!=='/api/sync'){send(res,404,{error:'Not found'});return;}
-  if(!['GET','POST'].includes(req.method)){send(res,405,{error:'Method not allowed'});return;}
+  const ciRead=req.url==='/api/ci';
+  if(req.url!=='/api/sync'&&!ciRead){send(res,404,{error:'Not found'});return;}
+  if(ciRead?req.method!=='GET':!['GET','POST'].includes(req.method)){send(res,405,{error:'Method not allowed'});return;}
   const auth=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(req.headers.authorization??'');
   if(!auth||auth[1].length>8192){send(res,401,{error:'Authentication required'});return;}
   let identity;
@@ -78,6 +86,11 @@ export function createCloudApi({verifyToken,allowedUids,storeFor,publicConfig=nu
    send(res,invalid?401:503,{error:invalid?'Authentication required':'Authentication temporarily unavailable'});return;
   }
   if(!identity||!allowed.has(identity.uid)){send(res,403,{error:'Account not allowed'});return;}
+  if(ciRead){
+   try{send(res,200,ci?await ci.read():{enabled:false});}
+   catch{send(res,503,{error:'CI observations unavailable'});}
+   return;
+  }
   if(req.method==='POST'&&req.headers['x-watchboard-sync']!=='1'){send(res,403,{error:'Sync request rejected'});return;}
   try{
    const store=storeFor(identity.uid);

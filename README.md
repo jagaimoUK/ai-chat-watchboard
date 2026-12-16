@@ -39,3 +39,10 @@ Cloud Run/Firebaseを設定した場合のみ、PC・Androidで同じアカウ�
 `node --test *.test.mjs`。合成データで既存ソース・リンク・PWA、2つのリスナー間の同期、認証・他オリジンの拒否、旧登録・競合・再起動などを確認します。スマホAPKのビルド・配布と実機の確認手順は [MOBILE.md](MOBILE.md) を参照してください。
 
 開発の出発点：[Agent Lookout（MIT）](https://github.com/Olanetsoft/agent-lookout/tree/7fc0fc1596cbc80e1a772f7562abe0a409d8b50b)、[Codex CLI公式リファレンス](https://learn.chatgpt.com/docs/developer-commands?surface=cli)。この追加画面はAgent LookoutのローカルAPIと組み合わせる独立した拡張で、上流の配布物は同梱しません。
+
+## GitHub Actions 完了の観測（クラウド版のみ・既定無効）
+既存のCloud Run版に、許可した公開リポジトリのブランチまたは同一リポジトリ内PRを最大2件表示できます。GitHub公式の `workflow_run: completed` を署名付きで受け付け、次の画面更新時にGitHub RESTから対象HEADを読み直します。成功した通知が1件あっても、他のワークフローや必須チェックが済んだとは判断しません。マージ・公開・本番反映は行いません。
+- 管理者が承認した場合のみ `WATCHBOARD_GITHUB_CI_TARGETS` を `owner/repo:数値リポジトリID:branch:main` または `owner/repo:数値リポジトリID:pr:123` 形式（最大2件・コンマ区切り）で設定し、32バイト以上のランダムな秘密を `WATCHBOARD_GITHUB_WEBHOOK_SECRET` として管理してください。秘密を配布物・チャット・ブラウザー設定に入れません。両方ない場合は無効です。
+- 登録先は既存Cloud Run URLの `/api/github/workflow-run`、JSON、Workflow runsのみ。手動設定と実配備は別途確認します。署名、リポジトリID・名前、workflow run情報を検証し、同じ配送や古い試行を抑止します。同じPRでフォーク由来のHEADは対象外。到着しない通知や接続断があっても、画面を開いている間は既存の更新に合わせ、サーバーは10分単位の取得を続けます。署名通知からの再照会は同一対象1分に1回まで、GitHub呼び出しはプロセスあたり48件/1時間を超えません。取得不能・一部取得は明示します。
+- GitHubへは公開情報の読み取りだけを行い、アカウント資格情報やチャット・登録カードとは結合しません。Firestoreには配送の重複防止用の識別子・時刻のみを保持します。Webhook本文・ログは保管せず、PC単独・端末単独モードと同期カードには変更を加えません。
+- [GitHubのイベント仕様](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run)・[署名検証](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
