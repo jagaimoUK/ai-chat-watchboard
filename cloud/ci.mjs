@@ -141,7 +141,11 @@ export function createCi({secret,targets,store,request=fetch,now=Date.now}){
    if(!old||run.run_number>old.run_number||run.run_number===old.run_number&&run.run_attempt>old.run_attempt)
     {latest.set(run.workflow_id,run);conflicts.delete(run.workflow_id);}
    else if(run.run_number===old.run_number&&run.run_attempt===old.run_attempt&&
-      (run.id!==old.id||run.status!==old.status||run.conclusion!==old.conclusion)){incomplete=true;conflicts.add(run.workflow_id);}
+      (run.id!==old.id||run.status!==old.status||run.conclusion!==old.conclusion)){
+     // Only conflicts in the latest rank affect this workflow. Keep the reference deterministic.
+     conflicts.add(run.workflow_id);
+     if(run.id<old.id)latest.set(run.workflow_id,run);
+    }
   }
   const checks=[...latest.values()].sort((a,b)=>a.workflow_id-b.workflow_id).map(run=>{
    const status=conflicts.has(run.workflow_id)?'unknown':run.status==='completed'?(allowedConclusion.has(run.conclusion)?run.conclusion:'unknown'):

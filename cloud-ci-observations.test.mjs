@@ -175,7 +175,7 @@ test('conflicting copies of the latest workflow run never claim a definite resul
   [[item(headA,{status:'in_progress'}),item()],'unknown',true],
   [[item(),item(headA,{conclusion:'failure'})],'unknown',true],
   [[item(),item()],'success',false],
-  [[item(),item(headA,{status:'in_progress'}),item(headA,{run_attempt:2,conclusion:'failure'})],'failure',true],
+  [[item(),item(headA,{status:'in_progress'}),item(headA,{run_attempt:2,conclusion:'failure'})],'failure',false],
   [[item(headA,{run_attempt:2}),item(headA,{status:'in_progress'}),item()],'success',false],
   [[item(headA,{status:'queued',conclusion:'success'})],'queued',false],
  ];
@@ -185,5 +185,25 @@ test('conflicting copies of the latest workflow run never claim a definite resul
   assert.deepEqual(observation.checks,[{id:101,status}]);
   assert.equal(observation.incomplete,incomplete);
   assert.equal(Object.hasOwn(observation,'mergeReady'),false);
+ }
+});
+
+test('latest CI observation is independent of response order and preserves actual missing rows',async()=>{
+ const old=item(),conflict=item(headA,{status:'in_progress'}),newer=item(headA,{id:102,run_attempt:2,conclusion:'failure'});
+ const permutations=[[old,conflict,newer],[old,newer,conflict],[conflict,old,newer],
+  [conflict,newer,old],[newer,old,conflict],[newer,conflict,old]];
+ for(const runs of permutations){
+  const complete=(await fixture({dynamic:{head:headA,runs}}).ci.read()).targets[0];
+  assert.deepEqual(complete.checks,[{id:102,status:'failure'}]);
+  assert.equal(complete.incomplete,false);
+  const partial=(await fixture({dynamic:{head:headA,runs,total:4}}).ci.read()).targets[0];
+  assert.deepEqual(partial.checks,complete.checks);
+  assert.equal(partial.incomplete,true);
+ }
+ const a=item(headA,{id:104}),b=item(headA,{id:103}),c=item(headA,{id:105,conclusion:'failure'});
+ for(const runs of [[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]]){
+  const observation=(await fixture({dynamic:{head:headA,runs}}).ci.read()).targets[0];
+  assert.deepEqual(observation.checks,[{id:103,status:'unknown'}]);
+  assert.equal(observation.incomplete,true);
  }
 });
