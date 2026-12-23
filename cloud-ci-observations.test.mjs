@@ -168,3 +168,22 @@ test('repeated events do not remove the shared per-process budget for public RES
  }
  assert.equal(f.requestLog.length,48);
 });
+
+test('conflicting copies of the latest workflow run never claim a definite result',async()=>{
+ const cases=[
+  [[item(),item(headA,{status:'in_progress'})],'unknown',true],
+  [[item(headA,{status:'in_progress'}),item()],'unknown',true],
+  [[item(),item(headA,{conclusion:'failure'})],'unknown',true],
+  [[item(),item()],'success',false],
+  [[item(),item(headA,{status:'in_progress'}),item(headA,{run_attempt:2,conclusion:'failure'})],'failure',true],
+  [[item(headA,{run_attempt:2}),item(headA,{status:'in_progress'}),item()],'success',false],
+  [[item(headA,{status:'queued',conclusion:'success'})],'queued',false],
+ ];
+ for(const [runs,status,incomplete] of cases){
+  const f=fixture({dynamic:{head:headA,runs}});
+  const observation=(await f.ci.read()).targets[0];
+  assert.deepEqual(observation.checks,[{id:101,status}]);
+  assert.equal(observation.incomplete,incomplete);
+  assert.equal(Object.hasOwn(observation,'mergeReady'),false);
+ }
+});
