@@ -129,7 +129,7 @@ export function createCi({secret,targets,store,request=fetch,now=Date.now}){
   if(h.sha!==confirmed.sha||h.branch!==confirmed.branch)throw Error('Changed commit during reconciliation');
   const runs=data?.workflow_runs,total=data?.total_count;
   if(!Array.isArray(runs)||!Number.isSafeInteger(total)||total<0||runs.length>30||runs.length>total)throw Error('Unverified CI response');
-  const latest=new Map();
+  const latest=new Map(), conflicts=new Set();
   let incomplete=total!==runs.length;
   for(const run of runs){
    if(run?.head_sha!==h.sha||run.head_branch!==h.branch||!tracked(run,t)||
@@ -139,12 +139,16 @@ export function createCi({secret,targets,store,request=fetch,now=Date.now}){
    }
    const old=latest.get(run.workflow_id);
    if(!old||run.run_number>old.run_number||run.run_number===old.run_number&&run.run_attempt>old.run_attempt)
-    latest.set(run.workflow_id,run);
+    {latest.set(run.workflow_id,run);conflicts.delete(run.workflow_id);}
    else if(run.run_number===old.run_number&&run.run_attempt===old.run_attempt&&
-      (run.id!==old.id||run.status!==old.status||run.conclusion!==old.conclusion))incomplete=true;
+      (run.id!==old.id||run.status!==old.status||run.conclusion!==old.conclusion)){
+     // Only conflicts in the latest rank affect this workflow. Keep the reference deterministic.
+     conflicts.add(run.workflow_id);
+     if(run.id<old.id)latest.set(run.workflow_id,run);
+    }
   }
   const checks=[...latest.values()].sort((a,b)=>a.workflow_id-b.workflow_id).map(run=>{
-   const status=run.status==='completed'?(allowedConclusion.has(run.conclusion)?run.conclusion:'unknown'):
+   const status=conflicts.has(run.workflow_id)?'unknown':run.status==='completed'?(allowedConclusion.has(run.conclusion)?run.conclusion:'unknown'):
       ['queued','in_progress','requested','waiting','pending'].includes(run.status)?run.status:'unknown';
    if(status==='unknown')incomplete=true;
    return {id:run.id,status};
